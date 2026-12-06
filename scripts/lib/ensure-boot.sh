@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
-# Boot orchestration — testable via ENSURE_DOCKER, ENSURE_COMPOSE, ROUTE_SCRIPT overrides.
+# Boot orchestration — testable via ENSURE_DOCKER, ENSURE_COMPOSE, ENSURE_* overrides.
 
 # shellcheck source=stack-state.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/stack-state.sh"
+# shellcheck source=kmod-state.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/kmod-state.sh"
+# shellcheck source=versions.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/versions.sh"
 
 _ensure_docker() {
   "${ENSURE_DOCKER:-docker}" "$@"
@@ -35,20 +39,6 @@ ensure_awg_stack_enabled() {
   return 0
 }
 
-ensure_stop_awg_container() {
-  local running
-  running="$(_ensure_docker ps -a --format '{{.Names}}' 2>/dev/null || true)"
-  if ! grep -qx "${AWG_CONTAINER}" <<<"${running}"; then
-    return 0
-  fi
-  if [[ -f "${COMPOSE_FILE}" ]]; then
-    _ensure_compose_cmd stop "${AWG_SERVICE}" >/dev/null 2>&1 \
-      || _ensure_docker stop "${AWG_CONTAINER}" >/dev/null 2>&1 \
-      || true
-  else
-    _ensure_docker stop "${AWG_CONTAINER}" >/dev/null 2>&1 || true
-  fi
-}
 
 ensure_wait_for_docker() {
   local i
@@ -91,47 +81,46 @@ ensure_orchestrate_stack_after_boot() {
     fi
   fi
 
-  if [[ -f "${ENV_FILE}" ]]; then
-    if ! "${ROUTE_SCRIPT}" apply; then
-      log_warn "Host AWG route not applied — run: make route (or make start)"
+  # Route is vpn-awg-route.service (ADR H) — not applied from ensure-boot.
+  if command -v systemctl >/dev/null 2>&1; then
+    if ! systemctl is-active --quiet vpn-awg-route.service 2>/dev/null; then
+      systemctl start --no-block vpn-awg-route.service 2>/dev/null || \
+        log_warn "Host AWG route unit not active — run: sudo systemctl start vpn-awg-route.service (or make route)"
     fi
   fi
   return 0
 }
 
 ensure_amneziawg_module() {
+  # Boot plane = load-only (ADR B.2). Build plane is rebuild-amneziawg.sh /
+  # make kmod-build — never invoked from ensure-boot.
   local proc_modules="${ENSURE_PROC_MODULES:-/proc/modules}"
+  local kver pin_hint
 
   if grep -q '^amneziawg ' "${proc_modules}"; then
     log_info "amneziawg module already loaded."
+    kmod_state_clear_ok 2>/dev/null || true
     return 0
   fi
   if "${ENSURE_MODPROBE:-modprobe}" amneziawg 2>/dev/null && grep -q '^amneziawg ' "${proc_modules}"; then
     log_info "amneziawg module loaded from existing install."
+    kmod_state_clear_ok 2>/dev/null || true
     return 0
   fi
 
-  log_warn "amneziawg module missing for kernel $(uname -r) — rebuilding."
-  ensure_stop_awg_container
-
-  local attempt rebuilt=0
-  for attempt in 1 2 3; do
-    if "${REBUILD_SCRIPT}"; then
-      rebuilt=1
-      break
-    fi
-    if [[ "${attempt}" -lt 3 ]]; then
-      log_warn "rebuild-amneziawg.sh failed (attempt ${attempt}/3); retrying in 15s…"
-      sleep 15
-    fi
-  done
-
-  if [[ "${rebuilt}" -eq 1 ]]; then
-    log_info "amneziawg module rebuilt for $(uname -r)."
-    return 0
+  kver="$(uname -r)"
+  # Best-effort hint for the operator; boot must not resolve upstream.
+  pin_hint=""
+  amneziawg_kmod_release_load_env "${ENV_FILE:-}"
+  pin_hint="$(amneziawg_kmod_release_effective 2>/dev/null || true)"
+  log_error "amneziawg module not available for kernel ${kver} (boot path does not rebuild)."
+  if [[ -n "${pin_hint}" ]]; then
+    log_error "  Fix: sudo AMNEZIAWG_KMOD_RELEASE=${pin_hint} make kmod-build"
+    log_error "  Or prebuild before reboot: sudo make kmod-build KVER=${kver}"
+  else
+    log_error "  Fix: set AMNEZIAWG_KMOD_RELEASE=vX.Y.Z in .data/.env, then: sudo make kmod-build"
   fi
-
-  log_error "amneziawg module rebuild failed after 3 attempts."
+  kmod_state_write "failed" "amneziawg not available for ${kver}" 2>/dev/null || true
   return 1
 }
 

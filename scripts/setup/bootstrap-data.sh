@@ -174,6 +174,23 @@ env_file_set "${ENV_TMP}" AWG_PORT "${AWG_PORT:-58285}"
 env_file_set "${ENV_TMP}" AWG_LISTEN_PORT "51820"
 env_file_set "${ENV_TMP}" AWG_TOOLS_REF "${AWG_TOOLS_SHA}"
 env_file_set "${ENV_TMP}" AMNEZIAWG_RELEASE "${AWG_TOOLS_TAG}"
+# Kmod pin (≠ image tag). Prefer env / COPY_FROM; else resolve concrete upstream tag once.
+if [[ -n "${COPY_FROM:-}" && -f "${COPY_FROM}" ]]; then
+  _kmod_line="$(grep -E "^AMNEZIAWG_KMOD_RELEASE=" "${COPY_FROM}" | tail -1 || true)"
+  if [[ -n "${_kmod_line}" ]]; then
+    AMNEZIAWG_KMOD_RELEASE="$(env_file_parse_value "${_kmod_line#*=}")"
+  fi
+  unset _kmod_line
+fi
+if [[ -z "${AMNEZIAWG_KMOD_RELEASE:-}" ]] || ! amneziawg_kmod_release_is_pin "${AMNEZIAWG_KMOD_RELEASE}"; then
+  echo "[bootstrap] resolving amneziawg-linux-kernel-module ref..."
+  if ! AWG_KMOD_OUT="$(resolve_ref "${REPO_AWG_KMOD}" "")"; then
+    echo "[bootstrap] ERROR: could not resolve ${REPO_AWG_KMOD}" >&2
+    exit 1
+  fi
+  AMNEZIAWG_KMOD_RELEASE="${AWG_KMOD_OUT%%$'	'*}"
+fi
+env_file_set "${ENV_TMP}" AMNEZIAWG_KMOD_RELEASE "${AMNEZIAWG_KMOD_RELEASE}"
 env_file_set "${ENV_TMP}" AWG_SERVER_PRIVATE_KEY "${AWG_SERVER_PRIVATE_KEY}"
 env_file_set "${ENV_TMP}" AWG_SERVER_PUBLIC_KEY "${AWG_SERVER_PUBLIC_KEY}"
 env_file_set "${ENV_TMP}" SOCKS_PASSWORD "${SOCKS_PASSWORD}"
@@ -220,7 +237,7 @@ if [[ -n "${COPY_FROM}" ]]; then
              ENABLE_WEB_TG WEB_TG_HOSTNAME WEB_TG_BIND_IP \
              WEB_TG_SITE_ROOT WEB_TG_TPROXY_PORT WEB_TG_ADMIN_PORT \
              WEB_TG_BACKEND_PORT WEB_TG_BACKEND_STATS_PORT WEB_TG_NAT_INFO \
-             ACME_EMAIL; do
+             ACME_EMAIL AMNEZIAWG_RELEASE AMNEZIAWG_KMOD_RELEASE; do
     line="$(grep -E "^${key}=" "${COPY_FROM}" | tail -1 || true)"
     [[ -n "${line}" ]] || continue
     val="$(env_file_parse_value "${line#*=}")"

@@ -7,6 +7,8 @@ PREFLIGHT_DIR="$(cd "$(dirname "$0")" && pwd)"
 source "${PREFLIGHT_DIR}/../lib/paths.sh"
 # shellcheck source=../lib/common.sh
 source "${PREFLIGHT_DIR}/../lib/common.sh"
+# shellcheck source=../lib/versions.sh
+source "${PREFLIGHT_DIR}/../lib/versions.sh"
 
 VERBOSE=0
 JSON=0
@@ -101,6 +103,8 @@ source "${PREFLIGHT_DIR}/lib/emit.sh"
 preflight_init_colors
 # shellcheck source=../lib/host-artifacts.sh
 source "${PREFLIGHT_DIR}/../lib/host-artifacts.sh"
+# shellcheck source=../lib/host-awg-kmod.sh
+source "${PREFLIGHT_DIR}/../lib/host-awg-kmod.sh"
 # shellcheck source=../lib/stack-state.sh
 source "${PREFLIGHT_DIR}/../lib/stack-state.sh"
 # shellcheck source=lib/env.sh

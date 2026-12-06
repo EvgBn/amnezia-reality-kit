@@ -1,0 +1,5 @@
+[Unit]
+Description=Notify on VPN stack boot failure (MOTD state)
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/vpn-awg-kmod-notify

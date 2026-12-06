@@ -28,19 +28,22 @@ host_l2_teardown() {
     _host_systemctl daemon-reload >/dev/null 2>&1 || true
   fi
 
-  for f in "${HOST_ENSURE_WRAPPER}" "${HOST_ENV_FILE}"; do
-    if [[ -f "${f}" ]]; then
+  for f in "${HOST_ENSURE_WRAPPER}" "${HOST_ENV_FILE}" "${HOST_ROUTE_ENSURE:-}"; do
+    if [[ -n "${f}" && -f "${f}" ]]; then
       rm -f "${f}"
       log_info "Removed ${f}"
     fi
   done
+  rm -f "${HOST_KMOD_NOTIFY_BIN:-/usr/local/sbin/vpn-awg-kmod-notify}" \
+    "${HOST_KMOD_MOTD:-/etc/update-motd.d/60-vpn-awg-kmod}" 2>/dev/null || true
+  host_systemd_unit_remove vpn-awg-kmod-notify.service 2>/dev/null || true
 }
 
 host_l2_install() {
   local repo_root="${1:?repo_root required}"
   local deploy_dir="${2:?deploy_dir required}"
   local wrapper_src="${deploy_dir}/vpn-stack-ensure.sh"
-  local unit_path awg_release_env=""
+  local unit_path
 
   mkdir -p "$(dirname "${HOST_ENV_FILE}")"
   cat > "${HOST_ENV_FILE}" <<ENV
@@ -65,23 +68,48 @@ ENV
   install -m 0755 "${wrapper_src}" "${HOST_ENSURE_WRAPPER}"
   log_info "Installed ${HOST_ENSURE_WRAPPER}"
 
-  if [[ -n "${AMNEZIAWG_RELEASE:-}" ]]; then
-    awg_release_env="Environment=AMNEZIAWG_RELEASE=${AMNEZIAWG_RELEASE}"
-  fi
-
+  # Boot is load-only — pins come from .data/.env via rebuild/build-missing load_env.
   unit_path="$(host_systemd_unit_path "${HOST_BOOT_UNIT}")"
+  # Failure visibility (ADR G) — paths overridable for tests.
+  local notify_src motd_src notify_bin motd_path state_dir
+  notify_src="${repo_root}/scripts/deployment/vpn-awg-kmod-notify.sh"
+  motd_src="${repo_root}/scripts/deployment/motd-vpn-awg-kmod.sh"
+  notify_bin="${HOST_KMOD_NOTIFY_BIN:-/usr/local/sbin/vpn-awg-kmod-notify}"
+  motd_path="${HOST_KMOD_MOTD:-/etc/update-motd.d/60-vpn-awg-kmod}"
+  state_dir="${KMOD_STATE_DIR:-/var/lib/vpn-bridge}"
+  if [[ -f "${notify_src}" ]]; then
+    if mkdir -p "$(dirname "${notify_bin}")" 2>/dev/null; then
+      install -m 0755 "${notify_src}" "${notify_bin}"
+      install -m 0644 "${repo_root}/scripts/deployment/vpn-awg-kmod-notify.service" \
+        "$(host_systemd_unit_path vpn-awg-kmod-notify.service)"
+      if [[ "${notify_bin}" != "/usr/local/sbin/vpn-awg-kmod-notify" ]]; then
+        sed -i "s|^ExecStart=.*|ExecStart=${notify_bin}|" "$(host_systemd_unit_path vpn-awg-kmod-notify.service)" || true
+      fi
+    else
+      log_warn "skip kmod notify helper (cannot write ${notify_bin})"
+    fi
+  fi
+  if [[ -f "${motd_src}" ]]; then
+    if mkdir -p "$(dirname "${motd_path}")" 2>/dev/null; then
+      install -m 0755 "${motd_src}" "${motd_path}"
+    else
+      log_warn "skip MOTD (cannot write ${motd_path})"
+    fi
+  fi
+  mkdir -p "${state_dir}" 2>/dev/null || true
+
   cat > "${unit_path}" <<UNIT
 [Unit]
-Description=VPN stack boot orchestration (compose, host route)
+Description=VPN stack boot orchestration (compose)
 After=docker.service network-online.target
 Wants=network-online.target
 Requires=docker.service
+OnFailure=vpn-awg-kmod-notify.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 EnvironmentFile=-${HOST_ENV_FILE}
-${awg_release_env}
 ExecStart=${HOST_ENSURE_WRAPPER}
 
 [Install]
@@ -92,4 +120,18 @@ UNIT
   _host_systemctl daemon-reload
   _host_systemctl enable --now "${HOST_BOOT_UNIT}" >/dev/null
   log_info "Installed ${HOST_BOOT_UNIT} → ${HOST_ENSURE_WRAPPER} (repo via ${HOST_ENV_FILE})"
+
+  # ADR H: host AWG route as its own unit (not a line in ensure-boot).
+  local route_src route_unit_src
+  route_src="${repo_root}/scripts/deployment/vpn-awg-route-ensure.sh"
+  route_unit_src="${repo_root}/scripts/deployment/vpn-awg-route.service"
+  if [[ -f "${route_src}" && -f "${route_unit_src}" ]]; then
+    mkdir -p "$(dirname "${HOST_ROUTE_ENSURE}")"
+    install -m 0755 "${route_src}" "${HOST_ROUTE_ENSURE}"
+    install -m 0644 "${route_unit_src}" "$(host_systemd_unit_path "${HOST_ROUTE_UNIT}")"
+    _host_systemctl daemon-reload
+    _host_systemctl enable --now "${HOST_ROUTE_UNIT}" >/dev/null || \
+      log_warn "Could not start ${HOST_ROUTE_UNIT} (docker network may be down) — run: make route"
+    log_info "Installed ${HOST_ROUTE_UNIT} → ${HOST_ROUTE_ENSURE}"
+  fi
 }

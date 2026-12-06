@@ -25,11 +25,55 @@ host_l1_modules_load_conf() {
 
 host_l1_module_path() {
   local kver="${1:-$(uname -r)}"
-  printf '%s' "${MODULE_PATH:-/lib/modules/${kver}/extra/amneziawg.ko}"
+  local root="${HOST_L1_MODULES_ROOT:-/lib/modules}"
+  # MODULE_PATH override applies only to the running-kernel probe (unit tests).
+  if [[ -n "${MODULE_PATH:-}" && "${kver}" == "$(uname -r)" ]]; then
+    printf '%s' "${MODULE_PATH}"
+    return 0
+  fi
+  printf '%s' "${root}/${kver}/extra/amneziawg.ko"
 }
 
 host_l1_proc_modules() {
   printf '%s' "${PROC_MODULES:-/proc/modules}"
+}
+
+# Capability probe (ADR F): module resolves and vermagic matches target kver.
+# Overridable via MODULE_PATH / MODPROBE / MODINFO for tests.
+host_l1_modinfo() {
+  "${MODINFO:-modinfo}" "$@"
+}
+
+# Returns 0 if amneziawg is usable for kver (file or module name + vermagic).
+host_l1_capability_probe() {
+  local kver="${1:-$(uname -r)}"
+  local path vermagic
+  path="$(host_l1_module_path "${kver}")"
+  if [[ -f "${path}" ]]; then
+    vermagic="$(host_l1_modinfo -F vermagic "${path}" 2>/dev/null | awk "{print \$1}")"
+    [[ -n "${vermagic}" && "${vermagic}" == "${kver}" ]]
+    return $?
+  fi
+  # Fallback: module name resolution (running kernel only is meaningful for load).
+  if [[ "${kver}" == "$(uname -r)" ]]; then
+    vermagic="$(host_l1_modinfo -F vermagic amneziawg 2>/dev/null | awk "{print \$1}")"
+    [[ -n "${vermagic}" && "${vermagic}" == "${kver}" ]]
+    return $?
+  fi
+  return 1
+}
+
+# List kernel releases under /lib/modules missing a capable amneziawg.ko
+host_l1_kernels_missing_kmod() {
+  local dir kver
+  local modules_root="${HOST_L1_MODULES_ROOT:-/lib/modules}"
+  for dir in "${modules_root}"/*; do
+    [[ -d "${dir}" ]] || continue
+    kver="$(basename "${dir}")"
+    if ! host_l1_capability_probe "${kver}"; then
+      printf "%s\n" "${kver}"
+    fi
+  done
 }
 
 host_l1_artifacts_present() {
@@ -72,6 +116,8 @@ host_l1_install() {
     echo amneziawg > "${modules_load_conf}"
     log_info "Persisted module autoload: ${modules_load_conf}"
   fi
+
+  host_l1_build_plane_install "${REPO_ROOT}"
 }
 
 host_l1_teardown() {
@@ -114,5 +160,52 @@ host_l1_teardown() {
     log_info "No module file at ${module_path}"
   fi
 
+  host_l1_build_plane_teardown
+
   return 0
 }
+
+host_l1_build_plane_install() {
+  local repo_root="${1:-${REPO_ROOT}}"
+  local unit_src hook_src missing_src unit_path
+  unit_src="${repo_root}/scripts/deployment/vpn-awg-kmod-build.service"
+  hook_src="${repo_root}/scripts/deployment/vpn-awg-kmod-apt-hook.sh"
+  missing_src="${repo_root}/scripts/deployment/vpn-awg-kmod-build-missing.sh"
+  local apt_src="${repo_root}/config/apt/99vpn-awg-kmod"
+
+  [[ -f "${unit_src}" && -f "${hook_src}" && -f "${missing_src}" && -f "${apt_src}" ]] || {
+    log_error "Missing kmod build-plane sources under ${repo_root}"
+    return 1
+  }
+
+  mkdir -p "$(dirname "${HOST_KMOD_APT_HOOK_BIN}")" \
+    "$(dirname "${HOST_KMOD_BUILD_MISSING_BIN}")" \
+    "$(dirname "${HOST_KMOD_APT_HOOK}")" \
+    "$(dirname "$(host_systemd_unit_path "${HOST_KMOD_BUILD_UNIT}")")"
+  install -m 0755 "${hook_src}" "${HOST_KMOD_APT_HOOK_BIN}"
+  install -m 0755 "${missing_src}" "${HOST_KMOD_BUILD_MISSING_BIN}"
+  install -m 0644 "${apt_src}" "${HOST_KMOD_APT_HOOK}"
+
+  unit_path="$(host_systemd_unit_path "${HOST_KMOD_BUILD_UNIT}")"
+  # Single owner: scripts/deployment/vpn-awg-kmod-build.service (pins via .data/.env).
+  install -m 0644 "${unit_src}" "${unit_path}"
+
+  _host_systemctl daemon-reload
+  # Do not enable-on-boot: apt hook / manual start only (avoids boot-path build).
+  log_info "Installed build plane: ${HOST_KMOD_BUILD_UNIT}, ${HOST_KMOD_APT_HOOK}"
+}
+
+host_l1_build_plane_teardown() {
+  local unit_path
+  unit_path="$(host_systemd_unit_path "${HOST_KMOD_BUILD_UNIT}")"
+  if host_systemd_unit_present "${HOST_KMOD_BUILD_UNIT}"; then
+    _host_systemctl disable --now "${HOST_KMOD_BUILD_UNIT}" >/dev/null 2>&1 || true
+    host_systemd_unit_remove "${HOST_KMOD_BUILD_UNIT}" || true
+  elif [[ -f "${unit_path}" ]]; then
+    rm -f "${unit_path}"
+  fi
+  rm -f "${HOST_KMOD_APT_HOOK}" "${HOST_KMOD_APT_HOOK_BIN}" "${HOST_KMOD_BUILD_MISSING_BIN}"
+  _host_systemctl daemon-reload 2>/dev/null || true
+  log_info "Removed kmod build plane (apt hook + unit + helper)"
+}
+

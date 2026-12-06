@@ -73,3 +73,89 @@ resolve_ref() {
   sha="$(tag_to_sha "${repo}" "${tag}")" || return 1
   printf '%s\t%s' "${tag}" "${sha}"
 }
+
+
+# ── AmneziaWG kernel-module pin (build/boot auto-paths) ───────────────────
+# Image tag AMNEZIAWG_RELEASE ≠ kmod git tag. Auto paths must use a concrete
+# AMNEZIAWG_KMOD_RELEASE (or legacy AMNEZIAWG_RELEASE if it is a concrete pin).
+# "latest" / empty is interactive-only (ALLOW_AWG_KMOD_LATEST=1).
+
+# Fill AMNEZIAWG_KMOD_RELEASE / AMNEZIAWG_RELEASE from ENV_FILE when unset
+# (does not override CLI / systemd Environment=).
+amneziawg_kmod_release_load_env() {
+  local f="${1:-${ENV_FILE:-}}"
+  local key line raw
+  [[ -n "${f}" && -f "${f}" ]] || return 0
+  for key in AMNEZIAWG_KMOD_RELEASE AMNEZIAWG_RELEASE; do
+    if [[ -n "${!key:-}" ]]; then
+      continue
+    fi
+    line="$(grep -E "^${key}=" "${f}" | tail -1 || true)"
+    [[ -n "${line}" ]] || continue
+    raw="${line#*=}"
+    raw="${raw%$'\r'}"
+    if [[ "${raw}" =~ ^\".*\"$ ]]; then
+      raw="${raw:1:-1}"
+    elif [[ "${raw}" =~ ^\'.*\'$ ]]; then
+      raw="${raw:1:-1}"
+    fi
+    printf -v "${key}" '%s' "${raw}"
+    export "${key}"
+  done
+}
+
+# Normalize modinfo/version or git tag → comparable token (strip leading v, -NN build).
+amneziawg_kmod_version_normalize() {
+  local v="${1:-}"
+  v="${v#v}"
+  v="${v#V}"
+  # drop trailing -NN build suffix from modinfo (e.g. 3.1.20261113-02)
+  if [[ "${v}" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-[0-9]+$ ]]; then
+    v="${BASH_REMATCH[1]}"
+  fi
+  printf '%s' "${v}"
+}
+
+amneziawg_kmod_release_is_pin() {
+  local v="${1:-}"
+  [[ -n "${v}" ]] || return 1
+  case "${v}" in
+    latest|LATEST|Latest) return 1 ;;
+  esac
+  return 0
+}
+
+# Prints the effective kmod pin (KMOD_RELEASE, else AMNEZIAWG_RELEASE if pin).
+amneziawg_kmod_release_effective() {
+  local k="${AMNEZIAWG_KMOD_RELEASE:-}" a="${AMNEZIAWG_RELEASE:-}"
+  if amneziawg_kmod_release_is_pin "${k}"; then
+    printf '%s' "${k}"
+    return 0
+  fi
+  if amneziawg_kmod_release_is_pin "${a}"; then
+    printf '%s' "${a}"
+    return 0
+  fi
+  return 1
+}
+
+# require_amneziawg_kmod_pin — fail unless a concrete pin is available.
+# Set ALLOW_AWG_KMOD_LATEST=1 to permit empty→upstream latest (interactive only).
+require_amneziawg_kmod_pin() {
+  local eff
+  if eff="$(amneziawg_kmod_release_effective)"; then
+    printf '%s' "${eff}"
+    return 0
+  fi
+  if [[ "${ALLOW_AWG_KMOD_LATEST:-0}" == "1" ]]; then
+    return 0
+  fi
+  if declare -F log_error >/dev/null 2>&1; then
+    log_error "AmneziaWG kmod pin required (auto path)."
+    log_error "  Set AMNEZIAWG_KMOD_RELEASE=vX.Y.Z in .data/.env (concrete tag, not latest)."
+    log_error "  Interactive one-shot: ALLOW_AWG_KMOD_LATEST=1 sudo ./scripts/maintenance/rebuild-amneziawg.sh"
+  else
+    echo "[versions] ERROR: AmneziaWG kmod pin required (set AMNEZIAWG_KMOD_RELEASE=vX.Y.Z)." >&2
+  fi
+  return 1
+}

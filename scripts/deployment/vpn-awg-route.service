@@ -1,0 +1,15 @@
+[Unit]
+Description=Host route for AmneziaWG client subnet
+After=docker.service network-online.target vpn-stack-boot.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+EnvironmentFile=-/etc/vpn-bridge/env
+ExecStart=/usr/local/sbin/vpn-awg-route-ensure apply
+ExecStop=/usr/local/sbin/vpn-awg-route-ensure remove
+
+[Install]
+WantedBy=multi-user.target

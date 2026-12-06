@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Boot-time guard invoked by vpn-stack-boot.service (installed by deploy-host.sh).
 #
-# 1. Ensure amneziawg.ko matches the running kernel (modprobe / rebuild).
+# 1. Load amneziawg.ko for the running kernel (modprobe only — no rebuild on boot).
 # 2. Re-orchestrate the compose stack (depends_on is ignored on docker daemon restart).
-# 3. Apply host AWG route when .data/ is deployed.
+# 3. Nudge vpn-awg-route.service if inactive (route unit is the apply owner).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"

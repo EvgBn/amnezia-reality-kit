@@ -10,6 +10,47 @@ source "${SCRIPT_DIR}/../lib/common.sh"
 # shellcheck source=../lib/versions.sh
 source "${SCRIPT_DIR}/../lib/versions.sh"
 
+usage() {
+  cat <<USAGE
+Usage: sudo $0 [--kver KERNEL_RELEASE] [--dry-run]
+
+  Rebuild/install amneziawg.ko for a kernel (default: $(uname -r)).
+
+  --kver KERNEL_RELEASE  Target kernel (e.g. 7.0.0-38-generic). When different
+                         from the running kernel, does not unload/modprobe and
+                         allows the AWG container to stay up.
+  --dry-run              Resolve pin, check headers tree, print plan; no build.
+
+Pin: AMNEZIAWG_KMOD_RELEASE in .data/.env (concrete tag). Interactive latest:
+  ALLOW_AWG_KMOD_LATEST=1 sudo $0
+USAGE
+}
+
+TARGET_KVER=""
+DRY_RUN=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --kver)
+      [[ -n "${2:-}" ]] || { log_error "--kver requires KERNEL_RELEASE"; exit 1; }
+      TARGET_KVER="$2"
+      shift 2
+      ;;
+    --dry-run)
+      DRY_RUN=1
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      log_error "Unknown argument: $1"
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
+
 if [[ "${EUID}" -ne 0 ]]; then
   log_error "Run as root: sudo $0"
   exit 1
@@ -39,17 +80,30 @@ if [[ -z "${UBUNTU_CODENAME}" ]]; then
   log_error "VERSION_CODENAME missing from /etc/os-release. Set UBUNTU_CODENAME explicitly and re-run."
   exit 1
 fi
-KERNEL_VERSION="$(uname -r)"
+RUNNING_KERNEL="$(uname -r)"
+KERNEL_VERSION="${TARGET_KVER:-${RUNNING_KERNEL}}"
+TARGET_IS_RUNNING=0
+if [[ "${KERNEL_VERSION}" == "${RUNNING_KERNEL}" ]]; then
+  TARGET_IS_RUNNING=1
+fi
+
 
 # Override the APT mirror used inside the builder container by exporting
 # APT_MIRROR / APT_SECURITY_MIRROR before invoking this script.
 APT_MIRROR="${APT_MIRROR:-http://mirrors.edge.kernel.org/ubuntu}"
 APT_SECURITY_MIRROR="${APT_SECURITY_MIRROR:-http://security.ubuntu.com/ubuntu}"
 
-# Resolve the kernel-module release: AMNEZIAWG_RELEASE if set, else the latest
-# upstream release, pinned to its commit SHA (fetched by SHA below).
-if ! AWG_KMOD_RESOLVED="$(resolve_ref "${REPO_AWG_KMOD}" "${AMNEZIAWG_RELEASE:-}")"; then
-  log_error "Could not resolve an AmneziaWG kernel-module release (network issue or no matching tag?)."
+# Kmod pin SSOT: AMNEZIAWG_KMOD_RELEASE (preferred) or concrete AMNEZIAWG_RELEASE.
+# Auto paths must not use empty/latest unless ALLOW_AWG_KMOD_LATEST=1 (interactive).
+amneziawg_kmod_release_load_env "${ENV_FILE}"
+KMOD_PIN=""
+if ! KMOD_PIN="$(require_amneziawg_kmod_pin)"; then
+  exit 1
+fi
+# Empty KMOD_PIN here only when ALLOW_AWG_KMOD_LATEST=1 → resolve_ref picks upstream latest.
+if ! AWG_KMOD_RESOLVED="$(resolve_ref "${REPO_AWG_KMOD}" "${KMOD_PIN}")"; then
+  log_error "Could not resolve AmneziaWG kernel-module release '${KMOD_PIN:-latest}' (network or unknown tag)."
+  log_error "  Pin: AMNEZIAWG_KMOD_RELEASE=vX.Y.Z in .data/.env"
   exit 1
 fi
 AWG_KMOD_TAG="${AWG_KMOD_RESOLVED%%$'\t'*}"
@@ -62,6 +116,13 @@ MODULE_PATH="${KMOD_DIR}/amneziawg.ko"
 IMAGE_NAME="amneziawg-kmod-builder:${KERNEL_VERSION}"
 BUILD_CTX="$(mktemp -d)"
 CID=""
+
+# Host install target must exist (headers themselves are fetched inside the builder).
+if [[ ! -d "/lib/modules/${KERNEL_VERSION}" ]]; then
+  log_error "No /lib/modules/${KERNEL_VERSION} — install that kernel (linux-image) first."
+  log_error "  Running kernel: ${RUNNING_KERNEL}"
+  exit 1
+fi
 
 cleanup() {
   rm -rf "${BUILD_CTX}"
@@ -84,43 +145,64 @@ persist_module_autoload() {
 
 log_info "Ubuntu version: ${UBUNTU_VERSION}"
 log_info "Ubuntu codename: ${UBUNTU_CODENAME}"
-log_info "Kernel version: ${KERNEL_VERSION}"
+log_info "Target kernel: ${KERNEL_VERSION} (running: ${RUNNING_KERNEL})"
 log_info "Module path: ${MODULE_PATH}"
 log_info "Module release: ${AWG_KMOD_TAG} (${AWG_KMOD_SHA})"
 
-# Refuse to operate while the amneziawg container is up — its bind-mount on
-# /lib/modules and an active awg0 inside its netns would leave the host in
-# an undefined state if we swap the .ko underneath it.
+# Soft guard: only when swapping the *running* kernel's module under a live
+# AWG container. Cross-kernel prebuild (--kver ≠ uname -r) is safe.
+CONTAINER_UP=0
 if docker ps --format '{{.Names}}' | grep -qx "${AWG_CONTAINER}"; then
-  log_error "Container '${AWG_CONTAINER}' is running. Stop it first:"
+  CONTAINER_UP=1
+fi
+CONTAINER_BLOCKS=0
+if [[ "${TARGET_IS_RUNNING}" -eq 1 && "${CONTAINER_UP}" -eq 1 ]]; then
+  CONTAINER_BLOCKS=1
+fi
+
+if [[ "${DRY_RUN}" -eq 1 ]]; then
+  log_info "DRY-RUN plan:"
+  log_info "  target_kver=${KERNEL_VERSION} running=${RUNNING_KERNEL} target_is_running=${TARGET_IS_RUNNING}"
+  log_info "  pin=${AWG_KMOD_TAG} sha=${AWG_KMOD_SHA}"
+  log_info "  module_path=${MODULE_PATH}"
+  log_info "  container_up=${CONTAINER_UP} container_blocks=${CONTAINER_BLOCKS}"
+  log_info "  load_after_install=$([ "${TARGET_IS_RUNNING}" -eq 1 ] && echo yes || echo no)"
+  exit 0
+fi
+
+if [[ "${CONTAINER_BLOCKS}" -eq 1 ]]; then
+  log_error "Container '${AWG_CONTAINER}' is running (target=running kernel). Stop it first:"
   if [[ -f "${COMPOSE_FILE}" ]]; then
     log_error "  docker compose -f ${COMPOSE_FILE} stop ${AWG_SERVICE}"
   else
     log_error "  docker stop ${AWG_CONTAINER}"
   fi
+  log_error "  Or build for another kernel: sudo $0 --kver <other>"
   exit 1
 fi
 
-log_info "Checking if amneziawg module is currently loaded..."
-
-if grep -q '^amneziawg ' /proc/modules; then
-  log_info "amneziawg is loaded. Trying to unload it..."
-
-  if ! modprobe -r amneziawg; then
-    log_error "Failed to unload amneziawg module."
-    log_error "Stop AmneziaWG/WireGuard interfaces or containers first, then retry."
-    log_error ""
-    log_error "Examples:"
-    if [[ -f "${COMPOSE_FILE}" ]]; then
-      log_error "  docker compose -f ${COMPOSE_FILE} stop ${AWG_SERVICE}"
-    else
-      log_error "  docker stop ${AWG_CONTAINER}"
+if [[ "${TARGET_IS_RUNNING}" -eq 1 ]]; then
+  log_info "Checking if amneziawg module is currently loaded..."
+  if grep -q '^amneziawg ' /proc/modules; then
+    log_info "amneziawg is loaded. Trying to unload it..."
+    if ! modprobe -r amneziawg; then
+      log_error "Failed to unload amneziawg module."
+      log_error "Stop AmneziaWG/WireGuard interfaces or containers first, then retry."
+      log_error ""
+      log_error "Examples:"
+      if [[ -f "${COMPOSE_FILE}" ]]; then
+        log_error "  docker compose -f ${COMPOSE_FILE} stop ${AWG_SERVICE}"
+      else
+        log_error "  docker stop ${AWG_CONTAINER}"
+      fi
+      log_error "  ip link delete awg0"
+      exit 1
     fi
-    log_error "  ip link delete awg0"
-    exit 1
+  else
+    log_info "amneziawg module is not loaded."
   fi
 else
-  log_info "amneziawg module is not loaded."
+  log_info "Target kernel ${KERNEL_VERSION} ≠ running ${RUNNING_KERNEL} — skip unload."
 fi
 
 mkdir -p "${KMOD_DIR}" "${BACKUP_DIR}"
@@ -220,40 +302,46 @@ mv -f "${NEW_PATH}" "${MODULE_PATH}"
 log_info "Running depmod..."
 depmod -a "${KERNEL_VERSION}"
 
-log_info "Loading rebuilt amneziawg module..."
-if ! modprobe amneziawg; then
-  log_error "modprobe amneziawg failed — the new module is on disk but not loaded."
-  if [[ -n "${BACKUP_PATH}" && -f "${BACKUP_PATH}" ]]; then
-    # Verify the backup matches the running kernel before restoring. A backup
-    # built for a previous kernel would also fail to load, leaving the
-    # operator no better off than before the rollback.
-    BACKUP_VERMAGIC="$(modinfo -F vermagic "${BACKUP_PATH}" 2>/dev/null | awk '{print $1}')"
-    if [[ "${BACKUP_VERMAGIC}" != "${KERNEL_VERSION}" ]]; then
-      log_error "Refusing to roll back: backup vermagic '${BACKUP_VERMAGIC}' does not match running kernel '${KERNEL_VERSION}'."
-      log_error "  Backup: ${BACKUP_PATH}"
-      log_error "  Restore manually only if you understand the mismatch."
-      exit 1
-    fi
-    log_warn "Rolling back to previous module: ${BACKUP_PATH}"
-    cp -a "${BACKUP_PATH}" "${MODULE_PATH}"
-    depmod -a "${KERNEL_VERSION}"
-    if modprobe amneziawg; then
-      log_warn "Previous module restored and loaded successfully."
-      # The rolled-back module is loaded and valid for this kernel; persist
-      # autoload so a reboot before the next rebuild does not crash-loop the
-      # capability-less container.
-      persist_module_autoload
+if [[ "${TARGET_IS_RUNNING}" -eq 1 ]]; then
+  log_info "Loading rebuilt amneziawg module..."
+  if ! modprobe amneziawg; then
+    log_error "modprobe amneziawg failed — the new module is on disk but not loaded."
+    if [[ -n "${BACKUP_PATH}" && -f "${BACKUP_PATH}" ]]; then
+      # Verify the backup matches the running kernel before restoring. A backup
+      # built for a previous kernel would also fail to load, leaving the
+      # operator no better off than before the rollback.
+      BACKUP_VERMAGIC="$(modinfo -F vermagic "${BACKUP_PATH}" 2>/dev/null | awk '{print $1}')"
+      if [[ "${BACKUP_VERMAGIC}" != "${KERNEL_VERSION}" ]]; then
+        log_error "Refusing to roll back: backup vermagic '${BACKUP_VERMAGIC}' does not match running kernel '${KERNEL_VERSION}'."
+        log_error "  Backup: ${BACKUP_PATH}"
+        log_error "  Restore manually only if you understand the mismatch."
+        exit 1
+      fi
+      log_warn "Rolling back to previous module: ${BACKUP_PATH}"
+      cp -a "${BACKUP_PATH}" "${MODULE_PATH}"
+      depmod -a "${KERNEL_VERSION}"
+      if modprobe amneziawg; then
+        log_warn "Previous module restored and loaded successfully."
+        # The rolled-back module is loaded and valid for this kernel; persist
+        # autoload so a reboot before the next rebuild does not crash-loop the
+        # capability-less container.
+        persist_module_autoload
+      else
+        log_error "Rollback also failed — manual intervention required."
+        log_error "  Previous module backups: ${BACKUP_DIR}/"
+      fi
     else
-      log_error "Rollback also failed — manual intervention required."
-      log_error "  Previous module backups: ${BACKUP_DIR}/"
+      log_error "No backup available for rollback (this was the first install)."
     fi
-  else
-    log_error "No backup available for rollback (this was the first install)."
+    exit 1
   fi
-  exit 1
+  persist_module_autoload
+else
+  log_info "Installed amneziawg.ko for ${KERNEL_VERSION} (not loaded; running=${RUNNING_KERNEL})."
+  # Autoload conf is for the next boot into whatever kernel is current then;
+  # safe and idempotent.
+  persist_module_autoload
 fi
-
-persist_module_autoload
 
 log_info "Cleaning Docker image..."
 docker rmi "${IMAGE_NAME}" >/dev/null || log_warn "Could not remove builder image ${IMAGE_NAME}"

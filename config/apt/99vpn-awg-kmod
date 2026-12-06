@@ -1,0 +1,3 @@
+// AmneziaWG out-of-tree kmod — async prebuild after package installs (ADR B.3).
+// Hook exits 0 always; schedules vpn-awg-kmod-build.service (systemctl start --no-block).
+DPkg::Post-Invoke { "/usr/local/sbin/vpn-awg-kmod-apt-hook || true"; };

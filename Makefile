@@ -1,4 +1,4 @@
-.PHONY: help extract-env network-plan build build-diff create-data route route-remove kmod-remove host-remove remove-full first-start check check-watch check-host check-deploy deploy-host mtu \
+.PHONY: help extract-env network-plan build build-diff create-data route route-remove kmod-status kmod-build kmod-build-missing kmod-install kmod-remove host-remove remove-full first-start check check-watch check-host check-deploy deploy-host mtu \
         start up down ps logs images images-ipt2socks images-pull-upstream recreate refresh-full validate \
         unit-test unit-test-shell unit-test-integration test-go test-one test verify-inbound verify-mtproxy verify-mtproxy-smoke verify-sni-443 regression-443 \
         smoke-voice-chat voice-smoke-report voice-path-probe voice-fail-snapshot incident-snapshot incident-metrics-tick incident-metrics-cron-install incident-channel-report diagnose-udp-path diagnose-udp-path-watch voice-gate \
@@ -95,6 +95,25 @@ deploy-host:
 		scripts/maintenance/vpn-stack-boot.sh \
 		scripts/maintenance/vpn-awg-route.sh
 	sudo ./scripts/deployment/deploy-host.sh
+
+kmod-status:
+	@chmod +x scripts/maintenance/kmod-status.sh
+	@./scripts/maintenance/kmod-status.sh
+
+# KVER=<release> → rebuild --kver (cross-kernel prebuild; container may stay up).
+kmod-build:
+	@chmod +x scripts/maintenance/rebuild-amneziawg.sh
+	@if [ -n "$${KVER:-}" ]; then \
+	  sudo ./scripts/maintenance/rebuild-amneziawg.sh --kver "$${KVER}"; \
+	else \
+	  sudo ./scripts/maintenance/rebuild-amneziawg.sh; \
+	fi
+
+kmod-install: kmod-build
+
+kmod-build-missing:
+	@chmod +x scripts/maintenance/kmod-build-missing.sh
+	sudo ./scripts/maintenance/kmod-build-missing.sh
 
 kmod-remove:
 	@chmod +x scripts/maintenance/kmod-remove.sh
@@ -475,6 +494,10 @@ help:
 	echo '━━━ Host teardown (decommission / move clone) ━━━'; \
 	h '' 'make remove-full' 'down → docker network vpn → host-remove (.data/ kept)'; \
 	h sudo 'make host-remove' 'Host only: route, firewall, wrapper, kmod, env (stack must be down)'; \
+	h '' 'make kmod-status' 'Declared vs installed AmneziaWG kmod (pin drift)'; \
+	h sudo 'make kmod-build' 'Rebuild amneziawg.ko for running kernel (pin from .env)'; \
+	h sudo 'make kmod-build KVER=…' 'Prebuild .ko for another kernel (container may stay up)'; \
+	h sudo 'make kmod-build-missing' 'Build .ko for every /lib/modules/* failing capability probe'; \
 	h sudo 'make kmod-remove' 'Kernel module + boot unit only (subset of host-remove)'; \
 	h '' 'make route-remove' 'AWG host route only'; \
 	h '' 'make down' 'Stop containers only (before host-remove if not using remove-full)'; \

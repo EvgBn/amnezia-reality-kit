@@ -1,0 +1,17 @@
+[Unit]
+Description=Build AmneziaWG kernel modules for kernels missing .ko
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+EnvironmentFile=-/etc/vpn-bridge/env
+# Pins: AMNEZIAWG_KMOD_RELEASE from .data/.env (rebuild load_env); not snapshotted here.
+ExecStart=/usr/local/sbin/vpn-awg-kmod-build-missing
+
+[Install]
+WantedBy=multi-user.target
