@@ -183,7 +183,7 @@ mtproxy-link-list:
 	@echo '[deprecated] use: make mtproxy-list' >&2
 	@$(MAKE) mtproxy-list
 
-# ── Web TG (Caddy → tproxy → teleproxy-web) ─────────────────────────────
+# ── Web Telegram (Caddy → tproxy → teleproxy-web) ─────────────────────────────
 WEB_TG_CLIENTS := ./scripts/clients/web-tg
 
 web-tg-list:
@@ -459,7 +459,7 @@ help:
 	h '' 'make mtproxy-export NAME=<name>' 'Export current link + ingress smoke test'; \
 	h '' 'make mtproxy-rotate-secret' 'New MTPROXY_SECRET in .env → refresh-full'; \
 	echo ''; \
-	echo '━━━ Web TG (Caddy → tproxy) ━━━'; \
+	echo '━━━ Web Telegram (Caddy → tproxy) ━━━'; \
 	h '' 'make web-tg-list' 'Profiles/secrets in .data/web-tg/profiles.json'; \
 	h '' 'make web-tg-add NAME=<name>' 'Add/rotate profile secret'; \
 	h '' 'make web-tg-rotate NAME=<name>' 'Rotate profile secret'; \

@@ -1,6 +1,8 @@
-# Web TG (Caddy → tproxy → teleproxy-web)
+# Web Telegram (Caddy → tproxy → teleproxy-web)
 
-Browser / phone Telegram Web TG ingress owned by this kit (host companion L3 — not Docker compose ingress).
+Human name: **Web Telegram**. Code/Make short id: `web-tg-*`, `ENABLE_WEB_TG`, `.data/web-tg/` (kept short in scripts).
+
+Browser / phone ingress for **Telegram Web** (product name: Web Telegram). Host companion L3 — not Docker compose ingress.
 
 ## Path
 
@@ -47,7 +49,7 @@ Optional (defaults shown): `WEB_TG_SITE_ROOT=/srv/tproxy-site`, `WEB_TG_TPROXY_P
 `SOCKS_USER` / `SOCKS_PASSWORD` / `SOCKS_PORT` come from the kit SOCKS block — render embeds them into teleproxy `config.toml`.
 
 Binaries required on host: `/usr/local/bin/caddy`, `/usr/local/bin/tproxy-server`.  
-Teleproxy image: `ghcr.io/teleproxy/teleproxy:$TELEPROXY_VERSION` (pulled by `make images` when Web TG **or** MTProxy is enabled).
+Teleproxy image: `ghcr.io/teleproxy/teleproxy:$TELEPROXY_VERSION` (pulled by `make images` when Web Telegram **or** MTProxy is enabled).
 
 ## First boot
 
@@ -87,7 +89,7 @@ Site HTML/robots/sitemap are rendered from `WEB_TG_HOSTNAME` (placeholder in `co
 
 - `make build` / `render-config` renders `.data/build/web-tg/` when enabled (does not install).
 - `make refresh-full` ends with `web-tg-ensure` (no-op if disabled).
-- Stock host `mtproxy.service` **Conflicts** with `web-tg-backend` — keep stock ME disabled when Web TG is on.
+- Stock host `mtproxy.service` **Conflicts** with `web-tg-backend` — keep stock ME disabled when Web Telegram is on.
 
 ## Conflict with compose MTProxy
 
@@ -96,7 +98,7 @@ Host stock ME + ipt2socks egress must stay off while web-backend runs.
 
 ## Host remove
 
-`sudo make host-remove` also disables/removes L3 Web TG systemd units (`WEB_TG_UNIT_NAMES`) and the Caddy `20-kit.conf` drop-in. It does **not** delete `/etc/tproxy-server`, site files under `WEB_TG_SITE_ROOT`, or `.data/web-tg/` secrets.
+`sudo make host-remove` also disables/removes L3 Web Telegram systemd units (`WEB_TG_UNIT_NAMES`) and the Caddy `20-kit.conf` drop-in. It does **not** delete `/etc/tproxy-server`, site files under `WEB_TG_SITE_ROOT`, or `.data/web-tg/` secrets.
 
 ## Related
 

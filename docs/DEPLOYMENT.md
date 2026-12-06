@@ -13,7 +13,7 @@ Step-by-step deployment using **`make` targets**. Live secrets and build output 
 - Ubuntu 24.04+
 - Docker Engine + Compose plugin (install: `sudo ./scripts/setup/install-docker.sh`)
 - User in the `docker` group, or root/sudo for Docker
-- Ports **443/tcp** (only if `ENABLE_XRAY_INBOUND=1` in `.env`) and **AWG UDP** (default `58285`) free — see [PORT-443.md](./PORT-443.md) / [WEB-TG.md](./WEB-TG.md) if :443 is used by a website or Web TG
+- Ports **443/tcp** (only if `ENABLE_XRAY_INBOUND=1` in `.env`) and **AWG UDP** (default `58285`) free — see [PORT-443.md](./PORT-443.md) / [WEB-TELEGRAM.md](./WEB-TELEGRAM.md) if :443 is used by a website or Web Telegram
 - Only **one** stack at a time (`vpn-xray`, `vpn-amneziawg`, `vpn-coredns`, network `vpn`)
 
 **IPv6:** Docker bridge must use **ULA** (`DOCKER_NETWORK_SUBNET_IPV6`, default `fd87:172:20::/64`), not `2001:db8::/32` (RFC 3849). OUT exit needs a real **GUA** in `OUT_EXIT`, e.g. `OUT_EXIT='6; 2606:4700::1'` (same style as [OUT.md](./OUT.md)). See [ARCHITECTURE.md](./ARCHITECTURE.md#docker-network-vpn) and `.env.example`.

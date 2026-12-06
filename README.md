@@ -23,13 +23,17 @@ flowchart TB
   subgraph clients [Clients]
     AWG[AWG client]
     VLESS[VLESS client]
-    TG[Telegram app]
+    TG[Telegram app MTProto]
+    WEBTG[TG Web / browser]
     SITE[Site visitor / DPI probe]
   end
 
-  subgraph IN ["IN server — kit + host nginx"]
-    NGX_S["nginx host :443<br/>stream SNI router — profile sni"]
-    NGX_H["nginx http :8080 or :443<br/>TLS websites"]
+  subgraph IN ["IN server — kit + host"]
+    NGX_S["nginx host :443<br/>stream SNI — profile sni"]
+    NGX_H["nginx http :8080/:443<br/>operator TLS sites"]
+    CAD["caddy WEB_TG_BIND_IP:443<br/>Web Telegram L3"]
+    TP[tproxy-server]
+    WBE[web-tg-backend]
     AWG_C["vpn-amneziawg"]
     DNS_C["vpn-coredns"]
     XRAY["vpn-xray<br/>SOCKS :1080 + REALITY outbound"]
@@ -43,7 +47,11 @@ flowchart TB
   DNS_C --> XRAY
   VLESS -.->|profile sni :443| NGX_S
   TG --> MTP
-  SITE --> NGX_H
+  WEBTG --> CAD
+  SITE --> CAD
+  SITE -.-> NGX_H
+  CAD --> TP --> WBE
+  WBE -->|SOCKS5| XRAY
   NGX_S -.-> MTP
   NGX_S -.-> XRAY
   NGX_S -.-> NGX_H
@@ -51,20 +59,7 @@ flowchart TB
   XRAY --> OUT
 ```
 
-Optional **Web TG** path (host L3, not compose) — see [docs/WEB-TG.md](./docs/WEB-TG.md):
-
-```mermaid
-flowchart LR
-  W[TG Web / browser]
-  subgraph L3 ["IN host L3"]
-    Caddy[caddy :443 VIP]
-    Tproxy[tproxy-server]
-    Backend[web-tg-backend]
-  end
-  Xray[vpn-xray SOCKS]
-  Out[OUT REALITY]
-  W --> Caddy --> Tproxy --> Backend --> Xray --> Out
-```
+Web Telegram (Caddy → tproxy → web-tg-backend → SOCKS): host L3, not compose — [docs/WEB-TELEGRAM.md](./docs/WEB-TELEGRAM.md). Nginx SNI block above is the separate `MTPROXY_MODE=sni` profile — [docs/MTPROXY.md](./docs/MTPROXY.md).
 
 ## Documentation
 

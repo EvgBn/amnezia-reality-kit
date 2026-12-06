@@ -2,9 +2,9 @@
 
 **Last updated:** 2026-09-02
 
-**Goal:** IN server can run a **website / Web TG on :443** (or another VIP) while AWG + internal Xray stay off that listener when inbound is disabled. VLESS on IN remains optional via `.env`.
+**Goal:** IN server can run a **website / Web Telegram on :443** (or another VIP) while AWG + internal Xray stay off that listener when inbound is disabled. VLESS on IN remains optional via `.env`.
 
-- **Kit Web TG** (`ENABLE_WEB_TG=1`): Caddy → tproxy on `WEB_TG_BIND_IP:443` — owned by this repo (`make web-tg-*`). See [WEB-TG.md](./WEB-TG.md).
+- **Kit Web Telegram** (`ENABLE_WEB_TG=1`): Caddy → tproxy on `WEB_TG_BIND_IP:443` — owned by this repo (`make web-tg-*`). See [WEB-TELEGRAM.md](./WEB-TELEGRAM.md).
 - **Other host sites** (nginx stream SNI, stock caddy vhosts, etc.): still operator-owned outside compose; do not put them in Docker `vpn-*`.
 
 ---
@@ -13,7 +13,7 @@
 
 | Step | Action |
 |------|--------|
-| 0.1 | **Website / Web TG on :443** — either kit Web TG (`ENABLE_WEB_TG`, [WEB-TG.md](./WEB-TG.md)) **or** an operator site (nginx/caddy outside compose). Free the port from `vpn-xray` first (`ENABLE_XRAY_INBOUND=0` or move VLESS). |
+| 0.1 | **Website / Web Telegram on :443** — either kit Web Telegram (`ENABLE_WEB_TG`, [WEB-TELEGRAM.md](./WEB-TELEGRAM.md)) **or** an operator site (nginx/caddy outside compose). Free the port from `vpn-xray` first (`ENABLE_XRAY_INBOUND=0` or move VLESS). |
 | 0.2 | **AWG clients** — UDP `AWG_PORT` only; never need host :443. |
 | 0.3 | **VLESS on IN** — optional; controlled by `.env` (see below). |
 | 0.4 | **OUT exit** — stays `OUT_REALITY_PORT=443` on the **OUT server** (separate host). |
@@ -136,9 +136,9 @@ make check 7
 | Asset | Owner | This repo touches? |
 |-------|--------|-------------------|
 | Website :443 (operator nginx/etc.) | host (`/etc/nginx`, `/var/www`) | **No** |
-| Web TG :443 (`ENABLE_WEB_TG`) | kit L3 (`make web-tg-ensure`) | **Yes** (units + `/etc/caddy/Caddyfile.kit`, not compose) |
+| Web Telegram :443 (`ENABLE_WEB_TG`) | kit L3 (`make web-tg-ensure`) | **Yes** (units + `/etc/caddy/Caddyfile.kit`, not compose) |
 | TLS certs (operator site) | `/etc/letsencrypt/` or stock caddy | **No** |
-| TLS (Web TG) | Caddy ACME via kit Caddyfile | **Yes** (runtime under caddy; templates in `config/web-tg/`) |
+| TLS (Web Telegram) | Caddy ACME via kit Caddyfile | **Yes** (runtime under caddy; templates in `config/web-tg/`) |
 | VPN secrets | `.data/.env`, `.data/build/`, `.data/web-tg/` | **Yes** |
 | AWG route | `vpn-stack-boot.sh` / `make route` | **Yes** (route only) |
 | Cloud SG | operator | **No** (open UDP `AWG_PORT`; TCP 443 → site, not xray) |
@@ -146,16 +146,16 @@ make check 7
 **Safe workflow:**
 
 ```bash
-# VPN + optional Web TG update
+# VPN + optional Web Telegram update
 cd ~/vpn-test
 git pull
 make refresh-full          # ends with web-tg-ensure when ENABLE_WEB_TG=1
 
-# Operator website (non–Web TG) — does not touch .data/
+# Operator website (non–Web Telegram) — does not touch .data/
 sudo systemctl reload nginx
 ```
 
-**Do not:** put nginx/Caddy Web TG in the Docker compose file; do not treat `/etc/*` as SSOT for Web TG (secrets stay in `.data/web-tg/`). Operator sites still should not store TLS in `.data/`.
+**Do not:** put nginx/Caddy Web Telegram in the Docker compose file; do not treat `/etc/*` as SSOT for Web Telegram (secrets stay in `.data/web-tg/`). Operator sites still should not store TLS in `.data/`.
 
 ---
 
@@ -180,12 +180,12 @@ Runs `make verify-inbound` + `make check` phases **7–9**.
 | AWG | client ping `10.8.0.1`, browse web | exit IP = OUT |
 | Website | `curl -I https://your-domain/` | 200, parallel with VPN up |
 
-**If AWG works but site fails:** operator nginx issue — or, for kit Web TG, `make check 12` / [WEB-TG.md](./WEB-TG.md).  
+**If AWG works but site fails:** operator nginx issue — or, for kit Web Telegram, `make check 12` / [WEB-TELEGRAM.md](./WEB-TELEGRAM.md).  
 **If site works but AWG fails:** `make check 9`, OUT `OUT_*` in `.env`.
 
 ---
 
-## Web TG on a VIP / :443 (optional — `ENABLE_WEB_TG=1`)
+## Web Telegram on a VIP / :443 (optional — `ENABLE_WEB_TG=1`)
 
 Kit-owned decoy + TG web path on `WEB_TG_BIND_IP:443` (Caddy → tproxy → web-tg-backend → xray SOCKS). Not compose ingress.
 
@@ -198,13 +198,13 @@ WEB_TG_HOSTNAME=static.example.com
 WEB_TG_BIND_IP=<VIP or public IP>
 ```
 
-First boot and commands: [WEB-TG.md](./WEB-TG.md). Live gate: `make check 12`.
+First boot and commands: [WEB-TELEGRAM.md](./WEB-TELEGRAM.md). Live gate: `make check 12`.
 
 ---
 
 ## MTProxy on :8444 (optional — `ENABLE_MTPROXY=1`)
 
-When Telegram MTProxy is enabled in **`standalone`** mode, host **:443** stays with the site / Web TG listener; MTProxy publishes **`0.0.0.0:8444→container:443`**. See [MTPROXY.md](./MTPROXY.md). Kit Web TG uses `WEB_TG_BIND_IP:443` (often a VIP), not compose publish.
+When Telegram MTProxy is enabled in **`standalone`** mode, host **:443** stays with the site / Web Telegram listener; MTProxy publishes **`0.0.0.0:8444→container:443`**. See [MTPROXY.md](./MTPROXY.md). Kit Web Telegram uses `WEB_TG_BIND_IP:443` (often a VIP), not compose publish.
 
 | Variable | Website + MTProxy (MVP) |
 |----------|-------------------------|
@@ -225,11 +225,11 @@ make regression-443    # verify-inbound + verify-mtproxy-smoke + verify-web-tg +
 |-------|---------|------|
 | Xray inbound | `make verify-inbound` | OK, inbound disabled (MTProxy :8444 not checked here) |
 | MTProxy sync | `make verify-mtproxy` | OK, publish `0.0.0.0:8444` |
-| Host :443 | `ss -tlnp \| grep ':443'` | site/Caddy/Web TG, **not** `vpn-teleproxy` |
+| Host :443 | `ss -tlnp \| grep ':443'` | site/Caddy/Web Telegram, **not** `vpn-teleproxy` |
 | MTProxy port | `ss -tlnp \| grep ':8444'` | `vpn-teleproxy` / docker-proxy |
 | Stack | `make ps` | 3 or 4 containers healthy |
 
-**Mutex:** `vpn-teleproxy` must **never** bind `0.0.0.0:443` while a site or kit Web TG serves `:443` in `standalone` mode.
+**Mutex:** `vpn-teleproxy` must **never** bind `0.0.0.0:443` while a site or kit Web Telegram serves `:443` in `standalone` mode.
 
 ### Prod 9+ — single `:443` (SNI profile)
 

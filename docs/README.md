@@ -21,11 +21,11 @@ Single index for everything under `docs/` and related repo guides (`config/`, `c
 | [OUT.md](./OUT.md) | OUT exit (VLESS REALITY), `OUT_*` in `.env` |
 | [PORT-443.md](./PORT-443.md) | Host `:443` vs website, `ENABLE_XRAY_INBOUND` |
 
-### MTProxy, Web TG & SNI
+### MTProxy, Web Telegram & SNI
 
 | Document | Purpose |
 |----------|---------|
-| [WEB-TG.md](./WEB-TG.md) | Web TG host companion: Caddy → tproxy → teleproxy-web (`ENABLE_WEB_TG`) |
+| [WEB-TELEGRAM.md](./WEB-TELEGRAM.md) | Web Telegram host companion: Caddy → tproxy → teleproxy-web (`ENABLE_WEB_TG`) |
 | [MTPROXY.md](./MTPROXY.md) | Teleproxy, standalone vs SNI profile |
 | [SNI-9-PLUS.md](./SNI-9-PLUS.md) | SNI invariants, verification layers |
 | [SNI-CUTOVER.md](./SNI-CUTOVER.md) | Prod cutover runbook (nginx stream `:443`) |
