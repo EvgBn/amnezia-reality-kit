@@ -16,7 +16,7 @@ Client → Caddy (WEB_TG_BIND_IP:443, SNI=WEB_TG_HOSTNAME)
 
 ```mermaid
 flowchart LR
-  C[Client / TG Web]
+  C[Client / Web Telegram]
   subgraph host ["IN host — kit L3 (not compose)"]
     CAD["caddy<br/>WEB_TG_BIND_IP:443"]
     TP["tproxy-server<br/>:WEB_TG_TPROXY_PORT"]

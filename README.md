@@ -24,7 +24,7 @@ flowchart TB
     AWG[AWG client]
     VLESS[VLESS client]
     TG[Telegram app MTProto]
-    WEBTG[TG Web / browser]
+    WEBTG[Web Telegram]
     SITE[Site visitor / DPI probe]
   end
 
