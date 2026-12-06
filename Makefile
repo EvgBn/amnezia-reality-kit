@@ -4,7 +4,7 @@
         smoke-voice-chat voice-smoke-report voice-path-probe voice-fail-snapshot incident-snapshot incident-metrics-tick incident-metrics-cron-install incident-channel-report diagnose-udp-path diagnose-udp-path-watch voice-gate \
         awg-client-add awg-client-remove awg-client-list mtproxy-export mtproxy-list mtproxy-rotate-secret \
         mtproxy-link mtproxy-link-list \
-        web-tg-list web-tg-add web-tg-rotate web-tg-ensure \
+        web-tg-list web-tg-add web-tg-rotate web-tg-remove web-tg-ensure \
         web-tg-install verify-web-tg web-tg-smoke
 
 .DEFAULT_GOAL := help
@@ -199,13 +199,16 @@ web-tg-add:
 	}
 	@chmod +x $(WEB_TG_CLIENTS)/add-profile.sh
 	$(WEB_TG_CLIENTS)/add-profile.sh '$(NAME)'
-	@echo '[web-tg-add] apply: make web-tg-ensure'
 
 web-tg-rotate:
 	@test -n "$(NAME)" || { echo 'Usage: make web-tg-rotate NAME=<profile>' >&2; exit 1; }
 	@chmod +x $(WEB_TG_CLIENTS)/rotate-secret.sh
 	$(WEB_TG_CLIENTS)/rotate-secret.sh '$(NAME)'
-	@echo '[web-tg-rotate] apply: make web-tg-ensure'
+
+web-tg-remove:
+	@test -n "$(NAME)" || { echo 'Usage: make web-tg-remove NAME=<profile>' >&2; exit 1; }
+	@chmod +x $(WEB_TG_CLIENTS)/remove-profile.sh
+	$(WEB_TG_CLIENTS)/remove-profile.sh '$(NAME)'
 
 web-tg-ensure:
 	@chmod +x scripts/setup/web-tg/ensure.sh scripts/setup/web-tg/render.sh scripts/setup/web-tg/install-host.sh
@@ -461,8 +464,9 @@ help:
 	echo ''; \
 	echo '━━━ Web Telegram (Caddy → tproxy) ━━━'; \
 	h '' 'make web-tg-list' 'Profiles/secrets in .data/web-tg/profiles.json'; \
-	h '' 'make web-tg-add NAME=<name>' 'Add/rotate profile secret'; \
-	h '' 'make web-tg-rotate NAME=<name>' 'Rotate profile secret'; \
+	h '' 'make web-tg-add NAME=<name>' 'Add/update secret (.data only → then web-tg-ensure)'; \
+	h '' 'make web-tg-rotate NAME=<name>' 'Rotate existing secret (.data only → then web-tg-ensure)'; \
+	h '' 'make web-tg-remove NAME=<name>' 'Remove profile by name (.data only → then web-tg-ensure)'; \
 	h '' 'make web-tg-ensure' 'Render + install host units + restart'; \
 	h '' 'make verify-web-tg' 'Config/template gates'; \
 	h '' 'make web-tg-smoke' 'Live phase 12 (= make check 12)'; \

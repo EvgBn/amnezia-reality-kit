@@ -16,13 +16,13 @@ if [[ "${ENABLE_WEB_TG}" != "1" ]]; then
   exit 0
 fi
 
-"${SCRIPT_DIR}/render.sh"
-
+# Elevate once, then render+install+restart (avoids double render).
 if [[ "${EUID}" -ne 0 ]]; then
   exec sudo "${SCRIPT_DIR}/ensure.sh"
 fi
 
 web_tg_load_env
+"${SCRIPT_DIR}/render.sh"
 "${SCRIPT_DIR}/install-host.sh"
 
 u=

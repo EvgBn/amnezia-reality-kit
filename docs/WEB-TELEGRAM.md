@@ -73,6 +73,7 @@ Later: `make refresh-full` ends with `web-tg-ensure` (no-op if `ENABLE_WEB_TG=0`
 | `make web-tg-list` | Profiles + masked secrets |
 | `make web-tg-add NAME=` | Create/update profile secret (then ensure) |
 | `make web-tg-rotate NAME=` | Rotate existing profile only (refuses unknown) |
+| `make web-tg-remove NAME=` | Remove profile by name (refuses last profile) |
 | `make web-tg-ensure` | Render → install `/etc/*` → restart units |
 | `make web-tg-install` | Render → install only (no restart; needs root for install) |
 | `make verify-web-tg` | Template/build gates (no root) |

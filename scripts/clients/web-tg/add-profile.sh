@@ -57,6 +57,8 @@ if not updated:
 path.write_text(json.dumps(data, indent=2) + "\n")
 print(f"[web-tg-add] {'updated' if updated else 'added'} name={name}")
 print(f"[web-tg-add] secret={secret}")
-print("[web-tg-add] apply: make web-tg-ensure")
+# Bold red — profile is only in .data until ensure
+print("\033[1;31m[web-tg-add] REQUIRED: make web-tg-ensure\033[0m")
+print("\033[1;31m[web-tg-add] Without ensure the new secret is NOT live on the host.\033[0m")
 PY
 chmod 600 "${WEB_TG_PROFILES}"
