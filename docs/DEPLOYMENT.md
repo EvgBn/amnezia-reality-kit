@@ -13,7 +13,7 @@ Step-by-step deployment using **`make` targets**. Live secrets and build output 
 - Ubuntu 24.04+
 - Docker Engine + Compose plugin (install: `sudo ./scripts/setup/install-docker.sh`)
 - User in the `docker` group, or root/sudo for Docker
-- Ports **443/tcp** (only if `ENABLE_XRAY_INBOUND=1` in `.env`) and **AWG UDP** (default `58285`) free — see [PORT-443.md](./PORT-443.md) if :443 is used by a website
+- Ports **443/tcp** (only if `ENABLE_XRAY_INBOUND=1` in `.env`) and **AWG UDP** (default `58285`) free — see [PORT-443.md](./PORT-443.md) / [WEB-TG.md](./WEB-TG.md) if :443 is used by a website or Web TG
 - Only **one** stack at a time (`vpn-xray`, `vpn-amneziawg`, `vpn-coredns`, network `vpn`)
 
 **IPv6:** Docker bridge must use **ULA** (`DOCKER_NETWORK_SUBNET_IPV6`, default `fd87:172:20::/64`), not `2001:db8::/32` (RFC 3849). OUT exit needs a real **GUA** in `OUT_EXIT`, e.g. `OUT_EXIT='6; 2606:4700::1'` (same style as [OUT.md](./OUT.md)). See [ARCHITECTURE.md](./ARCHITECTURE.md#docker-network-vpn) and `.env.example`.
@@ -123,7 +123,7 @@ Verify:
 ```bash
 make ps
 make route-status
-make check         # all 9 phases
+make check         # all 12 phases
 ```
 
 All three containers should be **healthy**: `vpn-xray`, `vpn-amneziawg`, `vpn-coredns`.
@@ -244,8 +244,8 @@ Read-only audit — never mutates the system. See [CHECK.md](./CHECK.md).
 
 ```bash
 make check-host    # phases 1–5: host + Docker
-make check         # all 9 phases (stack + .data/ if present)
-make check-deploy  # phases 6–9 only
+make check         # all 12 phases (stack + .data/ if present)
+make check-deploy  # phases 6–12 only
 ```
 
 Exit `0` = no blocking FAIL (WARN may remain). Exit `1` = fix FAIL lines first.
@@ -351,7 +351,7 @@ Strict CI gate: `CHECK_STRICT=1 make check` or `make check --strict` (WARN → F
 | **`make refresh-full`** | **`down` → `build` → `images` → `recreate` → `start`** |
 | `make up` / `make down` / `make ps` / `make logs` | Stack control (`down` persists stop across reboot) |
 | `make route` / `make route-remove` / `make route-status` | Host AWG subnet route (runtime script) |
-| `make check` / `make check-host` / `make check-deploy` | Preflight phases 1–11 / 1–5 / 6–11 (`CHECK_STRICT=1` for CI) |
+| `make check` / `make check-host` / `make check-deploy` | Preflight phases 1–12 / 1–5 / 6–12 (`CHECK_STRICT=1` for CI) |
 | **`make remove-full`** | **`down` → remove `vpn` network → `host-remove` (keeps `.data/`)** |
 | `sudo make host-remove` | Host teardown only — stack must be stopped first |
 | `sudo make kmod-remove` | Unload AmneziaWG kmod only (subset of host-remove) |

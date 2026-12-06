@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Статика — заметки об инфраструктуре и сетях</title>
+  <meta name="description" content="Статика — короткие практические заметки о сетях, TLS, наблюдаемости и эксплуатации облачных сервисов. Материалы для инженеров и операторов.">
+  <meta name="keywords" content="инфраструктура, сети, TLS, наблюдаемость, DevOps, облако, эксплуатация">
+  <meta name="author" content="GCP Center Notes">
+  <meta name="robots" content="index,follow">
+  <link rel="canonical" href="https://${WEB_TG_HOSTNAME}/">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Статика — заметки об инфраструктуре и сетях">
+  <meta property="og:description" content="Практические заметки о сетях, TLS и эксплуатации сервисов.">
+  <meta property="og:url" content="https://${WEB_TG_HOSTNAME}/">
+  <meta property="og:locale" content="ru_RU">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Manrope:wght@400;600;700&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="/">
+        <img class="brand-mark" src="/assets/mark.svg" width="24" height="24" alt="">
+        <span>Статика</span>
+      </a>
+      <nav class="nav" aria-label="Основная навигация">
+        <a href="/" aria-current="page">Главная</a>
+        <a href="/about.html">О проекте</a>
+        <a href="/privacy.html">Конфиденциальность</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-visual" aria-hidden="true">
+        <img src="/assets/hero-diagram.svg" width="1600" height="900" alt="">
+      </div>
+      <div class="wrap hero-copy">
+        <p class="eyebrow">полевые заметки · сети · эксплуатация</p>
+        <h1>Инфраструктура, которую видно в метриках, а не в слайдах</h1>
+        <p class="hero-lead">
+          «Статика» — небольшой русскоязычный журнал о сетях, TLS, CDN-краях
+          и повседневной эксплуатации сервисов. Без шумихи: только то, что
+          помогает чинить прод и понимать трафик.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="#notes">Читать заметки</a>
+          <a class="btn btn-ghost" href="/about.html">Кто пишет</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="notes">
+      <div class="wrap">
+        <h2>Свежие заметки</h2>
+        <p class="section-lead">
+          Короткие разборы типовых сюжетов: от handshake до очередей и
+          наблюдаемости на границе.
+        </p>
+        <ul class="note-list">
+          <li>
+            <div class="note-meta"><span>12 мин</span><span>TLS</span><span>границы</span></div>
+            <a href="/about.html">Почему SNI, SAN и Host должны совпадать один в один</a>
+            <p>Как active probe отличает нормальный сайт от «пустого» HTTPS-контура и что проверить до вывода в прод.</p>
+          </li>
+          <li>
+            <div class="note-meta"><span>9 мин</span><span>HTTP/2</span><span>latency</span></div>
+            <a href="/about.html">Long-poll, окна и ощущение «сайт живой, но медленный»</a>
+            <p>Когда узкое место не канал, а режим доставки: очереди, flush и параллелизм логических потоков.</p>
+          </li>
+          <li>
+            <div class="note-meta"><span>7 мин</span><span>observability</span></div>
+            <a href="/about.html">Счётчики вместо ощущений: MB/s, pending, delivery_rate</a>
+            <p>Минимальный набор метрик, без которого любые «кажется, DPI» остаются догадкой.</p>
+          </li>
+          <li>
+            <div class="note-meta"><span>5 мин</span><span>ops</span></div>
+            <a href="/privacy.html">Что мы храним и чего намеренно не собираем</a>
+            <p>Короткая политика данных проекта: логи доступа, сроки и границы ответственности.</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="practice">
+      <div class="wrap split">
+        <div class="prose">
+          <h2>Практика, а не каталог продуктов</h2>
+          <p>
+            Мы пишем о вещах, которые всплывают в ночных инцидентах: рассинхрон
+            сертификата и имени хоста, странный churn TCP-сессий, «пустой»
+            decoy, который выдаёт сервис на первой же проверке <code>curl</code>.
+          </p>
+          <h3>Что внутри выпусков</h3>
+          <p>
+            Разбор команд, ожидаемые ответы, типичные ложные следы и короткий
+            чеклист «сделать до пятницы». Материалы ориентированы на инженеров,
+            которые держат публичный HTTPS-контур и хотят, чтобы он выглядел
+            как обычный сайт.
+          </p>
+          <p>
+            Если вы ищете маркетинговые обзоры облачных витрин — вам, скорее
+            всего, будет скучно. Если чините edge и смотрите pcap — заходите.
+          </p>
+        </div>
+        <aside class="panel" aria-label="Чеклист публикации">
+          <h3>Чеклист перед публикацией</h3>
+          <ul>
+            <li>Отдельный <code>404.html</code>, не копия главной</li>
+            <li><code>robots.txt</code> и реальный <code>favicon.ico</code></li>
+            <li>Страницы «О проекте» и «Конфиденциальность»</li>
+            <li>Мета-теги title/description без пустого title</li>
+            <li>Проверка <code>curl -I</code> на / и отсутствующий путь</li>
+          </ul>
+        </aside>
+      </div>
+    </section>
+
+    <section class="section" id="diagram">
+      <div class="wrap">
+        <h2>Карта типового края</h2>
+        <p class="section-lead">
+          Условная схема: клиент → TLS-терминация → приложение → исходящий канал.
+          Не архитектура конкретного продукта, а учебный ориентир для заметок.
+        </p>
+        <figure class="figure">
+          <img src="/assets/hero-diagram.svg" width="1200" height="675" alt="Схема: edge, relay, origin, observe">
+          <figcaption>Иллюстрация к разделу о границах и наблюдаемости.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="method">
+      <div class="wrap split">
+        <div class="prose">
+          <h2>Метод работы с гипотезами</h2>
+          <p>
+            Каждая заметка начинается с воспроизводимого вопроса: что именно
+            мы утверждаем и каким замером это можно опровергнуть. Если гипотеза
+            не даёт предсказания по числам — мы её не публикуем.
+          </p>
+          <h3>Базовый цикл</h3>
+          <p>
+            Сначала фиксируем baseline. Затем меняем один параметр. Потом
+            сравниваем MB/s, pending и коды ответов. Откат — такая же часть
+            эксперимента, как и «улучшение».
+          </p>
+          <h3>Что читатель получает на выходе</h3>
+          <p>
+            Команды, ожидаемые фрагменты вывода, таблицу «до/после» и явную
+            формулировку вердикта. Без этого материал остаётся мнением.
+          </p>
+        </div>
+        <aside class="panel" aria-label="Пример протокола">
+          <h3>Пример протокола</h3>
+          <ul>
+            <li>Снять заголовки <code>curl -I https://…/</code></li>
+            <li>Проверить отдельность тела 404</li>
+            <li>Сверить SNI/SAN/Host</li>
+            <li>Записать rate по серверным счётчикам</li>
+            <li>Сохранить pcap только если нужен DPI-разбор</li>
+          </ul>
+        </aside>
+      </div>
+    </section>
+
+    <section class="section" id="subscribe">
+      <div class="wrap prose" style="max-width:40rem">
+        <h2>Как следить за обновлениями</h2>
+        <p>
+          RSS мы пока не подняли: материалы выходят нерегулярно. Удобнее
+          иногда открывать главную или сохранить сайт в закладках. Анонсы
+          крупных правок дублируем в письме на
+          <a href="mailto:notes@${WEB_TG_HOSTNAME}">notes@${WEB_TG_HOSTNAME}</a>,
+          если вы сами попросите список рассылки ответом на первое письмо.
+        </p>
+        <p>
+          Нашли ошибку в команде или устаревший вывод утилиты — пришлите дифф.
+          Исправления с доказательством публикуем быстрее новых тем.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="#notes">К списку заметок</a>
+          <a class="btn btn-ghost" href="/privacy.html">Политика данных</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>© 2026 Статика · ${WEB_TG_HOSTNAME}</p>
+      <p>
+        <a href="/about.html">О проекте</a>
+        ·
+        <a href="/privacy.html">Конфиденциальность</a>
+        ·
+        <a href="/robots.txt">robots.txt</a>
+      </p>
+    </div>
+  </footer>
+</body>
+</html>

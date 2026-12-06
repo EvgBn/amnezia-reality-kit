@@ -1,0 +1,9 @@
+port = ${WEB_TG_BACKEND_PORT}
+bind = "127.0.0.1"
+stats_port = ${WEB_TG_BACKEND_STATS_PORT}
+http_stats = true
+workers = 1
+maxconn = 4096
+user = "teleproxy"
+direct = true
+socks5 = "socks5://${SOCKS_USER}:${SOCKS_PASSWORD}@127.0.0.1:${SOCKS_PORT}"

@@ -51,6 +51,21 @@ flowchart TB
   XRAY --> OUT
 ```
 
+Optional **Web TG** path (host L3, not compose) — see [docs/WEB-TG.md](./docs/WEB-TG.md):
+
+```mermaid
+flowchart LR
+  W[TG Web / browser]
+  subgraph L3 ["IN host L3"]
+    Caddy[caddy :443 VIP]
+    Tproxy[tproxy-server]
+    Backend[web-tg-backend]
+  end
+  Xray[vpn-xray SOCKS]
+  Out[OUT REALITY]
+  W --> Caddy --> Tproxy --> Backend --> Xray --> Out
+```
+
 ## Documentation
 
 | | Link |

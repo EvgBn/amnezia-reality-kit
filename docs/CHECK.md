@@ -39,6 +39,7 @@ scripts/preflight/
 │   ├── network.sh         # phase 7 helpers
 │   ├── stack.sh           # phase 9 helpers
 │   ├── mtproxy.sh         # phase 11 helpers
+│   ├── web-tg.sh          # phase 12 helpers
 │   └── out.sh             # phase 10 helpers
 └── phases/
     ├── 01-repo.sh … 05-host-sysctl.sh
@@ -47,7 +48,8 @@ scripts/preflight/
     ├── 08-data.sh         # Phase 8: DATA
     ├── 09-stack.sh        # Phase 9: STACK (core vpn-* only)
     ├── 10-out.sh          # Phase 10: OUT path
-    └── 11-mtproxy.sh      # Phase 11: MTProxy (optional)
+    ├── 11-mtproxy.sh      # Phase 11: MTProxy (optional)
+    └── 12-web-tg.sh       # Phase 12: Web TG (optional)
 ```
 
 `scripts/deployment/check.sh` is a thin wrapper: `exec …/preflight/run.sh`.
@@ -68,14 +70,16 @@ Phase 8  DATA       ── .data/.env, build/*, inbound-sync (.env vs build)
 Phase 9  STACK      ── core vpn-* healthy (xray, awg, coredns), route ↔ bridge
 Phase 10 OUT        ── OUT_EXIT ping (WARN), SOCKS egress vs OUT_EXPECTED_EGRESS
 Phase 11 MTPROXY   ── optional Telegram ingress (skipped when ENABLE_MTPROXY=0)
+Phase 12 WEB_TG    ── optional Web TG host companion (skipped when ENABLE_WEB_TG=0)
 ```
 
 | Scope | Phases | Make target |
 |-------|--------|-------------|
 | Host bootstrap | 1–5 | `make check-host` / `--host` |
-| Deploy readiness | 6–11 | `make check-deploy` / `--deploy` |
-| Full audit | 1–11 | `make check` |
+| Deploy readiness | 6–12 | `make check-deploy` / `--deploy` |
+| Full audit | 1–12 | `make check` |
 | MTProxy only | 11 | `make check 11` |
+| Web TG only | 12 | `make check 12` / `make web-tg-smoke` |
 
 Each line is independent; the script **never mutates** the system.
 
@@ -148,7 +152,7 @@ Reads `ENABLE_XRAY_INBOUND`, `XRAY_INBOUND_PORT` from `.data/.env`. See [PORT-44
 | **No `.data/.env`** — xray inbound policy | **SKIP** | `make create-data`; if host `:443` is a website → `ENABLE_XRAY_INBOUND=0` |
 | **`ENABLE_XRAY_INBOUND=1`** — TCP `${XRAY_INBOUND_PORT}` held by `vpn-xray` | FAIL if foreign process | `ENABLE_XRAY_INBOUND=0` or `XRAY_INBOUND_PORT=8443`, or `make start` — see [PORT-443.md](./PORT-443.md) |
 | **`ENABLE_XRAY_INBOUND=0`** — TCP `:443` held by `vpn-xray` | **FAIL** | `ENABLE_XRAY_INBOUND=0`, **`make refresh-full`** |
-| **`ENABLE_XRAY_INBOUND=0`** — `:443` held by nginx/other | **OK** (website expected) | — |
+| **`ENABLE_XRAY_INBOUND=0`** — `:443` held by nginx/Caddy/Web TG/other | **OK** (website/Web TG expected) | — |
 | **`ENABLE_XRAY_INBOUND=0`** — `:443` free | **OK** | — |
 | UDP `${AWG_PORT:-58285}` — free or held by `vpn-amneziawg` | FAIL if foreign process | stop old stack / change port |
 | Route `${AWG_TUNNEL_SUBNET_IPV4:-10.8.0.0/24}` via `${AMNEZIAWG_IP:-172.20.0.3}` | WARN if stack up but no route | **`make start`** or `make route` |
@@ -242,6 +246,18 @@ Optional Telegram ingress. **Skipped** when `ENABLE_MTPROXY=0` (unless stale `vp
 | **`vpn-teleproxy` health** | FAIL if missing/unhealthy | `make refresh-full` |
 | **`mtproxy-smoke`** | FAIL if link/TCP/stats/SNI bad; WARN if ufw blocks client port | `make verify-mtproxy-smoke` |
 
+### Phase 12 — Web TG (`12-web-tg.sh` + `lib/web-tg.sh`)
+
+Optional host companion (Caddy → tproxy → web-tg-backend). **Skipped** when `ENABLE_WEB_TG=0`. See [WEB-TG.md](./WEB-TG.md).
+
+| Probe | FAIL/WARN | Fix |
+|-------|-----------|-----|
+| **`ENABLE_WEB_TG=0`** | **SKIP** phase | — |
+| **`WEB_TG_*` / `ACME_EMAIL` env** | FAIL if required empty | edit `.data/.env` |
+| **Units** (`WEB_TG_UNIT_NAMES`) | FAIL if not active | `make web-tg-ensure` |
+| **Listen** tproxy/backend / bind `:443` | FAIL/WARN | ensure + `ss -lntp` |
+| **HTTPS** to `WEB_TG_HOSTNAME` | FAIL if not 2xx | check caddy/tproxy / ACME |
+
 ---
 
 ## Mapping FAIL → next Makefile step (roadmap)
@@ -261,12 +277,13 @@ Optional Telegram ingress. **Skipped** when `ENABLE_MTPROXY=0` (unless stale `vp
 
 ```bash
 cd ~/vpn-test
-make check              # all 11 phases
+make check              # all 12 phases
 make check 11           # MTProxy only (skipped when ENABLE_MTPROXY=0)
-make check 7            # single phase (1–11)
-make check 7-11         # phase range
+make check 12           # Web TG only (skipped when ENABLE_WEB_TG=0)
+make check 7            # single phase (1–12)
+make check 7-12         # phase range
 make check-host         # phases 1–5 only (new machine)
-make check-deploy       # phases 6–11 (systemd, ports, .env, stack, OUT, MTProxy)
+make check-deploy       # phases 6–12 (systemd, ports, .env, stack, OUT, MTProxy, Web TG)
 make check-watch        # repeat full check every INTERVAL seconds (default 30)
 make check-watch 7 INTERVAL=60   # watch phase 7 only, every 60s
 ```
@@ -304,6 +321,7 @@ JSON for automation (optional):
 | `scripts/preflight/lib/registry.sh` | Units, containers, build file list |
 | `scripts/preflight/lib/network.sh` | Phase 7 port/route probes |
 | `scripts/preflight/lib/mtproxy.sh` | Phase 11 MTProxy (ports, sync, smoke, container) |
+| `scripts/preflight/lib/web-tg.sh` | Phase 12 Web TG (env, units, listen, HTTPS) |
 | `scripts/preflight/lib/stack.sh` | Phase 9 health + route↔bridge |
 | `scripts/preflight/lib/out.sh` | Phase 10 ping + SOCKS egress |
 | `Makefile` | `make check`, `make check-host`, `make check-deploy`, `make check-watch` |

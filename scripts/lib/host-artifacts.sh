@@ -81,3 +81,21 @@ HOST_LEGACY_UNIT_HINTS=(
   "vpn-awg-route.service|legacy unit — sudo make host-remove"
   "amneziawg-module.service|renamed to ${HOST_BOOT_UNIT} — sudo make deploy-host"
 )
+
+# L3 WEB_TG — installed by scripts/setup/web-tg/install-host.sh
+# Derived from WEB_TG_UNIT_NAMES (scripts/lib/web-tg-units.sh) — do not hand-edit.
+# shellcheck source=web-tg-units.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/web-tg-units.sh"
+HOST_L3_WEB_TG_UNITS=()
+for _web_tg_u in "${WEB_TG_UNIT_NAMES[@]}"; do
+  HOST_L3_WEB_TG_UNITS+=("${_web_tg_u}.service")
+done
+unset _web_tg_u
+
+# Include L3 in known units (after L3 definition).
+HOST_ALL_KNOWN_UNITS+=("${HOST_L3_WEB_TG_UNITS[@]}")
+
+# L3 drop-in installed beside caddy.service (not a standalone unit).
+HOST_L3_WEB_TG_DROPINS=(
+  /etc/systemd/system/caddy.service.d/20-kit.conf
+)

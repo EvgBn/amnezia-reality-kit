@@ -211,6 +211,9 @@ Set in `.data/.env`:
 ENABLE_XRAY_INBOUND=0
 ```
 
-Then **`make refresh-full`**. The repo will not publish TCP :443; AWG and IN→OUT exit still work. Direct VLESS clients on IN need `ENABLE_XRAY_INBOUND=1` and `XRAY_INBOUND_PORT=8443` (or another port). See [PORT-443.md](./PORT-443.md).
+Then **`make refresh-full`**. The repo will not publish TCP :443 via `vpn-xray`; AWG and IN→OUT exit still work. Direct VLESS clients on IN need `ENABLE_XRAY_INBOUND=1` and `XRAY_INBOUND_PORT=8443` (or another port). See [PORT-443.md](./PORT-443.md).
+
+- **Operator site** (nginx / stock caddy): still outside compose.
+- **Kit Web TG** (Caddy → tproxy → teleproxy-web on `WEB_TG_BIND_IP:443`): set `ENABLE_WEB_TG=1` and follow [WEB-TG.md](./WEB-TG.md) first boot (`web-tg-add` → `web-tg-ensure`).
 
 → [All documentation](./README.md)

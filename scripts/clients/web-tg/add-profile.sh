@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Add or update a Web TG profile secret in .data/web-tg/profiles.json.
+set -euo pipefail
+umask 077
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=../../lib/paths.sh
+source "${SCRIPT_DIR}/../../lib/paths.sh"
+# shellcheck source=../../lib/common.sh
+source "${SCRIPT_DIR}/../../lib/common.sh"
+# shellcheck source=../../lib/web-tg-common.sh
+source "${SCRIPT_DIR}/../../lib/web-tg-common.sh"
+
+web_tg_load_env
+
+NAME="${1:-}"
+if [[ -z "${NAME}" || "${NAME}" == "-h" || "${NAME}" == "--help" ]]; then
+  echo "Usage: $0 <name>" >&2
+  echo "  Writes/updates profile in ${WEB_TG_PROFILES}" >&2
+  exit 1
+fi
+validate_client_name "${NAME}"
+
+mkdir -p "${WEB_TG_DATA_DIR}"
+BACKEND="127.0.0.1:${WEB_TG_BACKEND_PORT}"
+SECRET="$(web_tg_gen_secret)"
+if [[ ! "${SECRET}" =~ ^[0-9a-f]{32}$ ]]; then
+  log_error "secret generation failed"
+  exit 1
+fi
+
+python3 - <<'PY' "${WEB_TG_PROFILES}" "${NAME}" "${SECRET}" "${BACKEND}"
+import json, sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+name, secret, backend = sys.argv[2], sys.argv[3], sys.argv[4]
+data = {"profiles": []}
+if path.exists():
+    data = json.loads(path.read_text() or '{"profiles":[]}')
+profiles = data.setdefault("profiles", [])
+updated = False
+for p in profiles:
+    if p.get("name") == name:
+        p["secret"] = secret
+        p["backend"] = backend
+        p.setdefault("carrier_mode", "https")
+        updated = True
+        break
+if not updated:
+    profiles.append({
+        "name": name,
+        "secret": secret,
+        "backend": backend,
+        "carrier_mode": "https",
+    })
+path.write_text(json.dumps(data, indent=2) + "\n")
+print(f"[web-tg-add] {'updated' if updated else 'added'} name={name}")
+print(f"[web-tg-add] secret={secret}")
+print("[web-tg-add] apply: make web-tg-ensure")
+PY
+chmod 600 "${WEB_TG_PROFILES}"

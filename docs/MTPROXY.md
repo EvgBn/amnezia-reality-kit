@@ -164,7 +164,7 @@ ENABLE_XRAY_INBOUND=0
 
 make build && make images-pull-upstream && make refresh-full
 make verify-mtproxy
-make verify-mtproxy && make check --phases 7-11   # or: make regression-443
+make verify-mtproxy && make check --phases 7-12   # or: make regression-443
 ```
 
 ### Smoke checklist (staging)

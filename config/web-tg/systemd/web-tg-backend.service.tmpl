@@ -1,0 +1,25 @@
+[Unit]
+Description=Teleproxy direct+socks5 backend for tproxy-server (kit Web TG)
+After=network-online.target docker.service
+Wants=network-online.target docker.service
+Requires=docker.service
+Conflicts=mtproxy.service
+
+[Service]
+Type=simple
+ExecStartPre=-/usr/bin/docker rm -f web-tg-backend
+ExecStart=/usr/bin/docker run --rm --name web-tg-backend \
+  --network host \
+  --pull=never \
+  -v /etc/web-tg-backend/config.toml:/opt/teleproxy/data/config.toml:ro \
+  --workdir /opt/teleproxy \
+  --entrypoint ./teleproxy \
+  ghcr.io/teleproxy/teleproxy:${TELEPROXY_VERSION} \
+  --config data/config.toml --allow-skip-dh --nat-info ${WEB_TG_NAT_INFO}
+ExecStop=/usr/bin/docker stop -t 10 web-tg-backend
+Restart=on-failure
+RestartSec=3s
+TimeoutStopSec=20s
+
+[Install]
+WantedBy=multi-user.target

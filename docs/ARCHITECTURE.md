@@ -82,13 +82,16 @@ Everything inside **IN SERVER** is deployed from this repository. OUT is configu
 |---------|-----------|-----------------|
 | AmneziaWG clients | UDP `AWG_PORT` | always (this repo) |
 | Direct VLESS clients | TCP `XRAY_INBOUND_PORT` | `ENABLE_XRAY_INBOUND=1` in `.env` |
-| Website / other TLS | TCP `:443` | **outside repo** (nginx/caddy) |
+| Website (operator) | TCP `:443` or VIP | **outside compose** (nginx / stock caddy) |
+| Web TG (optional) | TCP `WEB_TG_BIND_IP:443` → tproxy → backend | `ENABLE_WEB_TG=1`; host units — [WEB-TG.md](./WEB-TG.md) |
 | MTProxy (optional) | TCP `MTPROXY_HOST_PORT` or `:443` via nginx SNI | `ENABLE_MTPROXY=1`; see [MTPROXY.md](./MTPROXY.md) |
 | IN → OUT exit | outbound to address from `OUT_EXIT`:`OUT_REALITY_PORT` | `.env`; not a listen on IN |
 
-**MTProxy maturity:** `MTPROXY_MODE=standalone` (~8.8) publishes TG on `:8444`; `MTPROXY_MODE=sni` (9+) uses nginx stream on host `:443` with loopback backends — kit does not install nginx.
+**Web TG:** host companion (Caddy + tproxy-server + `web-tg-backend` via `docker run`), not a `vpn-*` compose service. Secrets in `.data/web-tg/`; apply with `make web-tg-ensure`.
 
-Default `ENABLE_XRAY_INBOUND=1` preserves classic VLESS-on-443 installs. Set `ENABLE_XRAY_INBOUND=0` to free host :443 for a co-located website.
+**MTProxy maturity:** `MTPROXY_MODE=standalone` (~8.8) publishes TG on `:8444`; `MTPROXY_MODE=sni` (9+) uses nginx stream on host `:443` with loopback backends — kit does not install nginx. Web TG Caddy on a VIP can coexist with compose MTProxy; stock host `mtproxy.service` **Conflicts** with `web-tg-backend`.
+
+Default `ENABLE_XRAY_INBOUND=1` preserves classic VLESS-on-443 installs. Set `ENABLE_XRAY_INBOUND=0` to free a public `:443` for a co-located website or kit Web TG.
 
 **⚠️ IPv6 addressing (three scopes):**
 
@@ -365,7 +368,7 @@ Full reference: **[IPT2SOCKS.md](./IPT2SOCKS.md)**.
 
 ### Inbound: VLESS REALITY (optional, `ENABLE_XRAY_INBOUND=1`)
 
-**Optional.** Rendered only when `ENABLE_XRAY_INBOUND=1` in `.data/.env`. When `0`, `apply-xray-inbound.py` removes this inbound from `config.json` and host `:443` is free for a website — see [PORT-443.md](./PORT-443.md). AWG bridge and IN→OUT exit are unchanged.
+**Optional.** Rendered only when `ENABLE_XRAY_INBOUND=1` in `.data/.env`. When `0`, `apply-xray-inbound.py` removes this inbound from `config.json` and host `:443` is free for a website or kit Web TG — see [PORT-443.md](./PORT-443.md), [WEB-TG.md](./WEB-TG.md). AWG bridge and IN→OUT exit are unchanged.
 
 ```json
 {

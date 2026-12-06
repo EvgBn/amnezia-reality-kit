@@ -51,7 +51,7 @@ make awg-client-add NAME=phone   # if clients not copied
 cd <REPO_ROOT>
 make ps          # stack status
 make logs        # all containers
-make check       # preflight phases 1–11 (fix FAIL lines)
+make check       # preflight phases 1–12 (fix FAIL lines)
 ```
 
 Compose helper (when `make` wrappers are not enough):

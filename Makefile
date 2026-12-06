@@ -3,7 +3,9 @@
         unit-test unit-test-shell unit-test-integration test-go test-one test verify-inbound verify-mtproxy verify-mtproxy-smoke verify-sni-443 regression-443 \
         smoke-voice-chat voice-smoke-report voice-path-probe voice-fail-snapshot incident-snapshot incident-metrics-tick incident-metrics-cron-install incident-channel-report diagnose-udp-path diagnose-udp-path-watch voice-gate \
         awg-client-add awg-client-remove awg-client-list mtproxy-export mtproxy-list mtproxy-rotate-secret \
-        mtproxy-link mtproxy-link-list
+        mtproxy-link mtproxy-link-list \
+        web-tg-list web-tg-add web-tg-rotate web-tg-ensure \
+        web-tg-install verify-web-tg web-tg-smoke
 
 .DEFAULT_GOAL := help
 
@@ -181,6 +183,47 @@ mtproxy-link-list:
 	@echo '[deprecated] use: make mtproxy-list' >&2
 	@$(MAKE) mtproxy-list
 
+# ── Web TG (Caddy → tproxy → teleproxy-web) ─────────────────────────────
+WEB_TG_CLIENTS := ./scripts/clients/web-tg
+
+web-tg-list:
+	@chmod +x $(WEB_TG_CLIENTS)/list.sh
+	$(WEB_TG_CLIENTS)/list.sh
+
+web-tg-add:
+	@test -n "$(NAME)" || { \
+		echo 'Usage:' >&2; \
+		echo '  make web-tg-add NAME=<profile>' >&2; \
+		echo '  make web-tg-list' >&2; \
+		exit 1; \
+	}
+	@chmod +x $(WEB_TG_CLIENTS)/add-profile.sh
+	$(WEB_TG_CLIENTS)/add-profile.sh '$(NAME)'
+	@echo '[web-tg-add] apply: make web-tg-ensure'
+
+web-tg-rotate:
+	@test -n "$(NAME)" || { echo 'Usage: make web-tg-rotate NAME=<profile>' >&2; exit 1; }
+	@chmod +x $(WEB_TG_CLIENTS)/rotate-secret.sh
+	$(WEB_TG_CLIENTS)/rotate-secret.sh '$(NAME)'
+	@echo '[web-tg-rotate] apply: make web-tg-ensure'
+
+web-tg-ensure:
+	@chmod +x scripts/setup/web-tg/ensure.sh scripts/setup/web-tg/render.sh scripts/setup/web-tg/install-host.sh
+	./scripts/setup/web-tg/ensure.sh
+
+web-tg-install:
+	@chmod +x scripts/setup/web-tg/install-host.sh scripts/setup/web-tg/render.sh
+	./scripts/setup/web-tg/render.sh
+	sudo ./scripts/setup/web-tg/install-host.sh
+
+verify-web-tg:
+	@chmod +x scripts/maintenance/verify-web-tg-config.sh
+	./scripts/maintenance/verify-web-tg-config.sh
+
+web-tg-smoke:
+	@chmod +x scripts/preflight/run.sh
+	./scripts/preflight/run.sh 12
+
 # ── Config build (.data/build/) ───────────────────────────────────────────────
 extract-env:
 	./scripts/setup/render-config.sh --extract-env
@@ -221,7 +264,7 @@ recreate:
 
 # Full stack refresh after git pull/checkout, .env edit, or image rebuild.
 # Do NOT use bare make start or docker restart single containers (stale xray ↔ udp-relay SOCKS UDP).
-refresh-full: down build images recreate start
+refresh-full: down build images recreate start web-tg-ensure
 	@echo "Stack refreshed (down + build + images + recreate + start). Verify: make check"
 
 ps:
@@ -231,8 +274,14 @@ logs:
 	./scripts/deployment/up.sh logs --tail=50
 
 # Tag must match COMPOSE_IPT2SOCKS_IMAGE in scripts/lib/compose-images.sh
+# Hub flakes (TLS timeout on alpine base) must not block refresh-full when local tag exists.
+# Rebuild: make images-ipt2socks FORCE=1
 images-ipt2socks:
-	docker build -t zfl9/ipt2socks:latest containers/ipt2socks
+	@if [ "$${FORCE}" = "1" ] || ! docker image inspect zfl9/ipt2socks:latest >/dev/null 2>&1; then \
+		docker build -t zfl9/ipt2socks:latest containers/ipt2socks; \
+	else \
+		echo "[images-ipt2socks] using local zfl9/ipt2socks:latest (FORCE=1 to rebuild)"; \
+	fi
 
 images-pull-upstream:
 	@chmod +x scripts/setup/images-pull-upstream.sh
@@ -290,9 +339,9 @@ verify-sni-443:
 	./scripts/maintenance/verify-sni-443.sh
 
 # Phase 5 regression after changing ENABLE_XRAY_INBOUND / ports (see docs/PORT-443.md)
-regression-443: verify-inbound verify-mtproxy verify-mtproxy-smoke verify-sni-443
+regression-443: verify-inbound verify-mtproxy verify-mtproxy-smoke verify-sni-443 verify-web-tg
 	@chmod +x scripts/deployment/check.sh scripts/preflight/run.sh scripts/preflight/phases/*.sh
-	./scripts/preflight/run.sh --phases 7-11
+	./scripts/preflight/run.sh --phases 7-12
 	@echo "Manual: AWG client ping/curl; if website on :443 — curl https://your-domain/"
 
 # Voice smoke (Telegram group voice on test phone, VPN on SMOKE_CLIENT_IP):
@@ -383,20 +432,20 @@ help:
 	h '' 'make logs' 'Last 50 log lines per service'; \
 	echo ''; \
 	echo '━━━ After git pull, .env edit, or image rebuild ━━━'; \
-	h '' 'make refresh-full' 'Safe full cycle: down → build → images → recreate → start'; \
+	h '' 'make refresh-full' 'Safe full cycle: down → build → images → recreate → start → web-tg-ensure'; \
 	echo '  Do not docker-restart a single container — breaks Telegram voice (stale UDP relay).'; \
 	echo ''; \
 	echo '━━━ Health checks ━━━'; \
-	h '' 'make check [N]' 'Preflight phases 1–11 (or one phase, e.g. make check 11)'; \
+	h '' 'make check [N]' 'Preflight phases 1–12 (or one phase, e.g. make check 11)'; \
 	h '' 'make check-host' 'Phases 1–5 — host + Docker (no .data/ required)'; \
-	h '' 'make check-deploy' 'Phases 6–10 — after make create-data'; \
+	h '' 'make check-deploy' 'Phases 6–12 — after make create-data'; \
 	echo '  CHECK_STRICT=1 make check  — treat WARN as FAIL (staging / CI gate)'; \
 	h '' 'make check-watch [N]' 'Repeat check every INTERVAL=30 seconds'; \
 	h '' 'make verify-inbound' 'Xray inbound ports vs .env (see docs/PORT-443.md)'; \
 	h '' 'make verify-mtproxy' 'MTProxy ports vs .env (see docs/MTPROXY.md)'; \
 	h '' 'make verify-mtproxy-smoke' 'MTProxy link + TCP + stats (stack must be up)'; \
 	h '' 'make verify-sni-443' 'SNI profile gate (skipped when MTPROXY_MODE=standalone)'; \
-	h '' 'make regression-443' 'verify-inbound + verify-mtproxy + verify-mtproxy-smoke + verify-sni-443 + check phases 7–11'; \
+	h '' 'make regression-443' 'verify-inbound + verify-mtproxy + verify-mtproxy-smoke + verify-sni-443 + check phases 7–12'; \
 	echo ''; \
 	echo '━━━ AWG clients (phones on VPN) ━━━'; \
 	h '' 'make awg-client-list' 'Peers + tunnel IPs'; \
@@ -409,6 +458,15 @@ help:
 	h '' 'make mtproxy-list' 'Exported tg:// links in .data/clients_mtproxy/'; \
 	h '' 'make mtproxy-export NAME=<name>' 'Export current link + ingress smoke test'; \
 	h '' 'make mtproxy-rotate-secret' 'New MTPROXY_SECRET in .env → refresh-full'; \
+	echo ''; \
+	echo '━━━ Web TG (Caddy → tproxy) ━━━'; \
+	h '' 'make web-tg-list' 'Profiles/secrets in .data/web-tg/profiles.json'; \
+	h '' 'make web-tg-add NAME=<name>' 'Add/rotate profile secret'; \
+	h '' 'make web-tg-rotate NAME=<name>' 'Rotate profile secret'; \
+	h '' 'make web-tg-ensure' 'Render + install host units + restart'; \
+	h '' 'make verify-web-tg' 'Config/template gates'; \
+	h '' 'make web-tg-smoke' 'Live phase 12 (= make check 12)'; \
+	h '' 'make check 12' 'Same as web-tg-smoke'; \
 	echo ''; \
 	echo '━━━ Host teardown (decommission / move clone) ━━━'; \
 	h '' 'make remove-full' 'down → docker network vpn → host-remove (.data/ kept)'; \

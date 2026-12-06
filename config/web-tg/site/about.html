@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>О проекте — Статика</title>
+  <meta name="description" content="Кто стоит за журналом Статика, о чём мы пишем и как связаны материалы с практикой эксплуатации сетей.">
+  <meta name="keywords" content="о проекте, инфраструктура, блог, эксплуатация, сети">
+  <meta name="robots" content="index,follow">
+  <link rel="canonical" href="https://${WEB_TG_HOSTNAME}/about.html">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Manrope:wght@400;600;700&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="/">
+        <img class="brand-mark" src="/assets/mark.svg" width="24" height="24" alt="">
+        <span>Статика</span>
+      </a>
+      <nav class="nav" aria-label="Основная навигация">
+        <a href="/">Главная</a>
+        <a href="/about.html" aria-current="page">О проекте</a>
+        <a href="/privacy.html">Конфиденциальность</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="page-hero">
+      <div class="wrap">
+        <p class="eyebrow">about</p>
+        <h1>О проекте «Статика»</h1>
+        <p>
+          Небольшой независимый журнал о сетях и эксплуатации. Пишем по-русски,
+          коротко и с опорой на проверяемые команды.
+        </p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="wrap prose" style="max-width:44rem">
+        <p>
+          «Статика» появилась как рабочий блокнот: после очередного инцидента
+          удобнее оставить себе и коллегам воспроизводимый разбор, чем снова
+          искать ту же цепочку в чатах. Со временем заметки оформились в сайт
+          с постоянными адресами и понятной навигацией.
+        </p>
+        <h3>О чём мы пишем</h3>
+        <p>
+          TLS и имена хостов, поведение reverse-proxy, паттерны соединений,
+          метрики пропускной способности, аккуратная публичная «обложка» сервиса.
+          Мы сознательно держимся практики: меньше общих советов, больше
+          протоколов проверки.
+        </p>
+        <h3>Чего здесь нет</h3>
+        <p>
+          Нет партнёрских обзоров железа и облачных витрин. Нет обещаний
+          «серебряной пули». Если материал не помогает за час проверить гипотезу —
+          он сюда не попадает.
+        </p>
+        <h3>Связь</h3>
+        <p>
+          По вопросам содержания и исправлений пишите на
+          <a href="mailto:notes@${WEB_TG_HOSTNAME}">notes@${WEB_TG_HOSTNAME}</a>.
+          Ответ не SLA, но письма с конкретными диффами и выводами команд
+          читаем в первую очередь.
+        </p>
+        <p>
+          <a class="btn btn-primary" href="/">На главную</a>
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>© 2026 Статика · ${WEB_TG_HOSTNAME}</p>
+      <p>
+        <a href="/">Главная</a>
+        ·
+        <a href="/privacy.html">Конфиденциальность</a>
+      </p>
+    </div>
+  </footer>
+</body>
+</html>

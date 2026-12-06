@@ -20,10 +20,11 @@ if [[ -f "${ENV_FILE}" ]]; then
 fi
 
 ENABLE_MTPROXY="$(parse_bool "${ENABLE_MTPROXY:-}" 0)"
+ENABLE_WEB_TG="$(parse_bool "${ENABLE_WEB_TG:-}" 0)"
 TELEPROXY_VERSION="${TELEPROXY_VERSION:-4.12.0}"
 
-if [[ "${ENABLE_MTPROXY}" != "1" ]]; then
-  echo "[images] MTProxy disabled — skip teleproxy pull"
+if [[ "${ENABLE_MTPROXY}" != "1" && "${ENABLE_WEB_TG}" != "1" ]]; then
+  echo "[images] MTProxy/Web TG disabled — skip teleproxy pull"
   exit 0
 fi
 

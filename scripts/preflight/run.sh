@@ -23,9 +23,9 @@ Usage: $(basename "$0") [OPTIONS] [N]
   --json           Machine-readable output
   --strict         Treat WARN as FAIL (same as CHECK_STRICT=1)
   --host           Phases 1–5 only (repo, OS, docker, kernel, sysctl)
-  --deploy         Phases 6–11 only (host svc, network, data, stack, OUT, optional MTProxy)
-  N                Single phase only (1–11), e.g. ./run.sh 7
-  --phases N[-M]   Phase range (e.g. 1-5, 6-11, 11-11)
+  --deploy         Phases 6–12 only (host svc … OUT, optional MTProxy / Web TG)
+  N                Single phase only (1–12), e.g. ./run.sh 7
+  --phases N[-M]   Phase range (e.g. 1-5, 6-11, 11-12)
   -h, --help       This help
 
 Layout: scripts/preflight/phases/NN-name.sh
@@ -44,9 +44,9 @@ preflight_die_phase() {
 
 preflight_validate_phase_num() {
   local n="$1"
-  [[ "${n}" =~ ^[0-9]+$ ]] || preflight_die_phase "[check] phase must be 1–11 (got: ${n})"
-  if (( n < 1 || n > 11 )); then
-    preflight_die_phase "[check] phase must be 1–11 (got: ${n})"
+  [[ "${n}" =~ ^[0-9]+$ ]] || preflight_die_phase "[check] phase must be 1–12 (got: ${n})"
+  if (( n < 1 || n > 12 )); then
+    preflight_die_phase "[check] phase must be 1–12 (got: ${n})"
   fi
 }
 
@@ -60,7 +60,7 @@ parse_phase_range() {
     from="${BASH_REMATCH[1]}"
     to="${from}"
   else
-    preflight_die_phase "[check] invalid phase '${spec}' (use N or N-M, each 1–11)"
+    preflight_die_phase "[check] invalid phase '${spec}' (use N or N-M, each 1–12)"
   fi
   preflight_validate_phase_num "${from}"
   preflight_validate_phase_num "${to}"
@@ -119,12 +119,14 @@ source "${PREFLIGHT_DIR}/lib/stack.sh"
 source "${PREFLIGHT_DIR}/lib/inbound.sh"
 # shellcheck source=lib/mtproxy.sh
 source "${PREFLIGHT_DIR}/lib/mtproxy.sh"
+# shellcheck source=lib/web-tg.sh
+source "${PREFLIGHT_DIR}/lib/web-tg.sh"
 # shellcheck source=lib/out.sh
 source "${PREFLIGHT_DIR}/lib/out.sh"
 
 # Phase registry: id → function name (order matters)
 declare -a PREFLIGHT_PHASE_IDS=(
-  01 02 03 04 05 06 07 08 09 10 11
+  01 02 03 04 05 06 07 08 09 10 11 12
 )
 declare -A PREFLIGHT_PHASE_FN=(
   [01]=preflight_phase_01_repo
@@ -138,6 +140,7 @@ declare -A PREFLIGHT_PHASE_FN=(
   [09]=preflight_phase_09_stack
   [10]=preflight_phase_10_out
   [11]=preflight_phase_11_mtproxy
+  [12]=preflight_phase_12_web_tg
 )
 
 preflight_source_phases() {
@@ -157,7 +160,7 @@ preflight_should_run() {
 
   case "${SCOPE}" in
     host) [[ "${num}" -ge 1 && "${num}" -le 5 ]] ;;
-    deploy) [[ "${num}" -ge 6 && "${num}" -le 11 ]] ;;
+    deploy) [[ "${num}" -ge 6 && "${num}" -le 12 ]] ;;
     range) [[ "${num}" -ge "${PREFLIGHT_FROM}" && "${num}" -le "${PREFLIGHT_TO}" ]] ;;
     all) return 0 ;;
     *) return 1 ;;
@@ -170,7 +173,7 @@ preflight_run() {
   if [[ "${JSON}" -eq 0 ]]; then
     local scope_label="all phases"
     [[ "${SCOPE}" == "host" ]] && scope_label="host bootstrap (phases 1–5)"
-    [[ "${SCOPE}" == "deploy" ]] && scope_label="deploy readiness (phases 6–11)"
+    [[ "${SCOPE}" == "deploy" ]] && scope_label="deploy readiness (phases 6–12)"
     [[ "${SCOPE}" == "range" ]] && scope_label="phase ${PREFLIGHT_FROM}"
     [[ "${SCOPE}" == "range" && "${PREFLIGHT_FROM}" != "${PREFLIGHT_TO}" ]] && \
       scope_label="phases ${PREFLIGHT_FROM}–${PREFLIGHT_TO}"

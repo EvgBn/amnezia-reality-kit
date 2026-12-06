@@ -1,0 +1,8 @@
+[Service]
+Environment=TPROXY_HOSTNAME=${WEB_TG_HOSTNAME}
+Environment=TPROXY_SITE_ROOT=${WEB_TG_SITE_ROOT}
+Environment=ACME_EMAIL=${ACME_EMAIL}
+ExecStart=
+ExecStart=/usr/local/bin/caddy run --environ --config /etc/caddy/Caddyfile.kit
+ExecReload=
+ExecReload=/usr/local/bin/caddy reload --config /etc/caddy/Caddyfile.kit --force

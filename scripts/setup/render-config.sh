@@ -473,3 +473,8 @@ remove_obsolete_build_artifacts
 
 echo "[render-config] OK — wrote ${BUILD_DIR}/ (peers=${PEERS}, vless_clients=${CLIENTS})"
 echo "[render-config] containers NOT restarted — run: make refresh-full (if configs changed)"
+
+# Web TG (optional host companion): render into .data/build/web-tg/
+if [[ "$(parse_bool "${ENABLE_WEB_TG:-}" 0)" == "1" ]]; then
+  "${SCRIPT_DIR}/web-tg/render.sh"
+fi

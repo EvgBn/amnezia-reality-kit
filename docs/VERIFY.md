@@ -17,9 +17,10 @@ Config-level checks (`.env` ↔ `.data/build/`) and optional live smoke.
 | `make verify-mtproxy` | `scripts/maintenance/verify-mtproxy-config.sh` | `ENABLE_MTPROXY`, `MTPROXY_MODE`, host/container ports, teleproxy compose block | No |
 | `make verify-mtproxy-smoke` | `scripts/maintenance/verify-mtproxy-smoke.sh` | TG link export, TCP to published port, stats, SNI lint/probe in `sni` mode | **Yes** |
 | `make verify-sni-443` | `scripts/maintenance/verify-sni-443.sh` | Required `.env` keys for SNI profile; nginx map lint + TLS probe via `mtproxy-sni.sh` | Partial (lint works offline; probes need nginx :443) |
-| `make regression-443` | *(orchestrator)* | All four `verify-*` above + **`make check` phases 7–11** | Smoke + phases 10–11 need stack |
+| `make verify-web-tg` | `scripts/maintenance/verify-web-tg-config.sh` | Web TG templates/build gates, site hostname render, profiles present | No (ENABLE_WEB_TG=1) |
+| `make regression-443` | *(orchestrator)* | `verify-inbound` + mtproxy/sni verifies + **`verify-web-tg`** + **`make check` phases 7–12** | Smoke + phases 10–12 need stack |
 
-Canonical port policy: [PORT-443.md](./PORT-443.md). MTProxy: [MTPROXY.md](./MTPROXY.md). SNI: [SNI-9-PLUS.md](./SNI-9-PLUS.md).
+Canonical port policy: [PORT-443.md](./PORT-443.md). MTProxy: [MTPROXY.md](./MTPROXY.md). Web TG: [WEB-TG.md](./WEB-TG.md). SNI: [SNI-9-PLUS.md](./SNI-9-PLUS.md).
 
 ---
 
@@ -32,12 +33,13 @@ verify-inbound
 verify-mtproxy
 verify-mtproxy-smoke
 verify-sni-443
-preflight/run.sh --phases 7-11
+verify-web-tg
+preflight/run.sh --phases 7-12
 ```
 
-**When to run:** after changing `ENABLE_XRAY_INBOUND`, `XRAY_INBOUND_PORT`, `MTPROXY_*`, `MTPROXY_MODE`, or nginx SNI map — before declaring prod ready.
+**When to run:** after changing `ENABLE_XRAY_INBOUND`, `XRAY_INBOUND_PORT`, `MTPROXY_*`, `MTPROXY_MODE`, nginx SNI map, or `ENABLE_WEB_TG` / `WEB_TG_*` — before declaring prod ready.
 
-**Manual follow-up** (printed by Makefile): AWG client ping/curl; if website on :443 — `curl https://your-domain/`.
+**Manual follow-up** (printed by Makefile): AWG client ping/curl; if website/Web TG on :443 — `curl https://$WEB_TG_HOSTNAME/` / `make check 12`.
 
 ---
 
@@ -49,7 +51,8 @@ preflight/run.sh --phases 7-11
 | `verify-mtproxy` | **Phase 8** (`mtproxy-sync`), **11** (ports) | Verify = compose parity only; phase 11 adds container health, smoke, nginx |
 | `verify-mtproxy-smoke` | **Phase 11** (`mtproxy-smoke`) | Same smoke lib; verify target for ad-hoc use / regression bundle |
 | `verify-sni-443` | **Phase 11** (`nginx-sni-map`, `nginx-sni-tls`) | Skipped when `MTPROXY_MODE≠sni`; phase 11 skips whole MTProxy block when disabled |
-| `regression-443` | **Phases 7–11** | Config verify + network/runtime/OUT/MTProxy audit |
+| `verify-web-tg` | **Phase 12** (templates) + gates in `verify-web-tg-config.sh` | Live listen/HTTPS is `make check 12` / `web-tg-smoke` |
+| `regression-443` | **Phases 7–12** | Config verify + network/runtime/OUT/MTProxy/Web TG audit |
 
 | Phase | Scope | Typical verify overlap |
 |-------|-------|------------------------|
@@ -58,6 +61,7 @@ preflight/run.sh --phases 7-11
 | 9 | `vpn-*` healthy (xray, amneziawg, coredns) | — |
 | 10 | OUT ping + SOCKS egress | — |
 | 11 | teleproxy, smoke, nginx SNI | **`verify-mtproxy-smoke`**, **`verify-sni-443`** |
+| 12 | Web TG units/listen/HTTPS | **`verify-web-tg`** (static); live = `make check 12` |
 
 Full phase reference: [CHECK.md](./CHECK.md).
 
@@ -77,8 +81,9 @@ make verify-mtproxy-smoke
 
 # SNI profile gate (skipped if MTPROXY_MODE=standalone)
 make verify-sni-443
+make verify-web-tg
 
-# Port / SNI regression bundle
+# Port / SNI / Web TG regression bundle
 make regression-443
 ```
 

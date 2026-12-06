@@ -1,0 +1,30 @@
+{
+	email {$ACME_EMAIL}
+	admin off
+	servers {
+		protocols h1 h2
+		timeouts {
+			read_header 10s
+			read_body 60s
+		}
+	}
+}
+
+http://{$TPROXY_HOSTNAME} {
+	bind ${WEB_TG_BIND_IP}
+	redir https://{host}{uri} permanent
+}
+
+{$TPROXY_HOSTNAME} {
+	bind ${WEB_TG_BIND_IP}
+	encode zstd gzip
+	header {
+		-Via
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	}
+	reverse_proxy 127.0.0.1:${WEB_TG_TPROXY_PORT} {
+		transport http {
+			response_header_timeout 40s
+		}
+	}
+}

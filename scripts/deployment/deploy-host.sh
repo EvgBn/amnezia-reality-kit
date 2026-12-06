@@ -99,5 +99,21 @@ else
 fi
 
 echo ""
+
+# ── L3 WEB_TG (optional; configs from .data/.env) ───────────────────────
+if [[ -f "${ENV_FILE:-${DATA_DIR}/.env}" ]]; then
+  set -a
+  # shellcheck disable=SC1090
+  source "${ENV_FILE:-${DATA_DIR}/.env}"
+  set +a
+fi
+if [[ "$(parse_bool "${ENABLE_WEB_TG:-}" 0)" == "1" ]]; then
+  log_info "L3 WEB_TG: render + install host units"
+  "${REPO_ROOT}/scripts/setup/web-tg/render.sh"
+  "${REPO_ROOT}/scripts/setup/web-tg/install-host.sh"
+  log_info "L3 WEB_TG complete (start/ensure separately if needed)."
+  echo ""
+fi
+
 log_info "Host bootstrap complete."
 log_info "Next: make create-data [COPY_FROM=…] && make first-start && make check"

@@ -9,6 +9,33 @@ source "${_HOST_LIB_DIR}/host-kmod-remove.sh"
 # shellcheck source=host-autoboot.sh
 source "${_HOST_LIB_DIR}/host-autoboot.sh"
 
+
+# L3 Web TG companion units (same list as HOST_L3_WEB_TG_UNITS).
+# Removes systemd units + caddy drop-in only — does not delete /etc/caddy,
+# /etc/tproxy-server, site root, or .data/web-tg (secrets stay until operator purge).
+host_l3_web_tg_teardown() {
+  local unit f removed=0
+  for unit in "${HOST_L3_WEB_TG_UNITS[@]:-}"; do
+    [[ -n "${unit}" ]] || continue
+    if host_systemd_unit_remove "${unit}"; then
+      log_info "Removed L3 ${unit}"
+      removed=$((removed + 1))
+    fi
+  done
+  for f in "${HOST_L3_WEB_TG_DROPINS[@]:-}"; do
+    [[ -n "${f}" ]] || continue
+    if [[ -f "${f}" ]]; then
+      rm -f "${f}"
+      log_info "Removed L3 drop-in ${f}"
+    fi
+    # prune empty drop-in dir
+    rmdir "$(dirname "${f}")" 2>/dev/null || true
+  done
+  if [[ "${removed}" -eq 0 ]]; then
+    log_info "No L3 Web TG units present."
+  fi
+}
+
 host_remove_run() {
   local HOST_REPO STACK_REPO STACK_ENV SUBNET GATEWAY
   local removed_routes removed_rules unit f
@@ -76,6 +103,9 @@ host_remove_run() {
   done
 
   host_l2_teardown
+
+  log_info "Removing L3 Web TG host units (if present)…"
+  host_l3_web_tg_teardown
 
   log_info "Removing AmneziaWG kernel module…"
   if ! kmod_remove_run; then
