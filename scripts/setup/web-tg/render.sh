@@ -91,6 +91,8 @@ while IFS= read -r -d '' site_f; do
   chmod 0644 "${tmp}"
   mv "${tmp}" "${site_f}"
 done < <(find "${WEB_TG_OUT}/site" -type f \( -name '*.html' -o -name 'robots.txt' -o -name 'sitemap.xml' \) -print0)
+# Fail render on invalid carrier_mode (do not copy silently).
+web_tg_validate_carrier_profiles_file "${WEB_TG_PROFILES}"
 cp "${WEB_TG_PROFILES}" "${WEB_TG_OUT}/profiles.json"
 cp "${WEB_TG_TOKEN_KEY}" "${WEB_TG_OUT}/token.key"
 chmod 600 "${WEB_TG_OUT}/profiles.json" "${WEB_TG_OUT}/token.key"

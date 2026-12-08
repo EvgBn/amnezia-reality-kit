@@ -37,7 +37,7 @@ profiles = data.get("profiles") or []
 print(f"{'#':<4} {'NAME':<20} {'SECRET':<24} {'BACKEND':<22} {'CARRIER'}")
 print(f"{'-'*4:<4} {'-'*20:<20} {'-'*24:<24} {'-'*22:<22} {'-'*8}")
 for i, p in enumerate(profiles, 1):
-    print(f"{i:<4} {p.get('name',''):<20} {mask(str(p.get('secret',''))):<24} {p.get('backend',''):<22} {p.get('carrier_mode','')}")
+    print(f"{i:<4} {p.get('name',''):<20} {mask(str(p.get('secret',''))):<24} {p.get('backend',''):<22} {p.get('carrier_mode','https')}")
 print(f"\n[web-tg-list] {len(profiles)} profile(s)  file={sys.argv[1]}")
 print("  Apply: make web-tg-ensure")
 PY
