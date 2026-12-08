@@ -1,11 +1,9 @@
 # Phase 12 helpers: Web TG (Caddy → tproxy → teleproxy-web) live checks.
 # shellcheck shell=bash
 
-# Unit list SSOT (WEB_TG_UNIT_NAMES) — loaded when paths/common already sourced by run.sh.
-if ! declare -p WEB_TG_UNIT_NAMES >/dev/null 2>&1; then
-  # shellcheck source=../../lib/web-tg-common.sh
-  source "${PREFLIGHT_DIR}/../lib/web-tg-common.sh"
-fi
+# web-tg-common: WEB_TG_UNIT_NAMES + carrier helpers (safe to re-source).
+# shellcheck source=../../lib/web-tg-common.sh
+source "${PREFLIGHT_DIR}/../lib/web-tg-common.sh"
 
 preflight_check_web_tg_env() {
   if [[ "$(parse_bool "${ENABLE_WEB_TG:-}" 0)" != "1" ]]; then
@@ -75,5 +73,37 @@ preflight_check_web_tg_http() {
     emit OK WEB_TG https "https://${host}/ → HTTP ${code}"
   else
     emit FAIL WEB_TG https "https://${host}/ → HTTP ${code}" "check caddy/tproxy"
+  fi
+}
+
+preflight_check_web_tg_carrier_mode() {
+  if [[ "$(parse_bool "${ENABLE_WEB_TG:-}" 0)" != "1" ]]; then
+    emit SKIP WEB_TG carrier "ENABLE_WEB_TG=0"
+    return
+  fi
+
+  # WEB_TG_PROFILES is derived in web_tg_load_env; preflight_load_env may not set it.
+  local profiles="${WEB_TG_PROFILES:-${DATA_DIR}/web-tg/profiles.json}"
+  if [[ ! -f "${profiles}" ]]; then
+    emit FAIL WEB_TG carrier "missing ${profiles}" "make web-tg-add NAME=default"
+    return
+  fi
+
+  local out
+  if ! out="$(web_tg_carrier_modes_summary "${profiles}")"; then
+    emit FAIL WEB_TG carrier "${out#BAD }" \
+      "valid: $(web_tg_carrier_modes_csv)"
+    return
+  fi
+
+  local status="${out%% *}"
+  local modes="${out#* }"
+  # preflight_emit: CHECK_STRICT=1 / --strict promotes WARN→FAIL (CI gate).
+  # WARN if any legacy https|https-lanes remains (mixed profiles included).
+  if [[ "${status}" == "OK" ]]; then
+    preflight_emit OK WEB_TG carrier "modes=${modes}"
+  else
+    preflight_emit WARN WEB_TG carrier "modes=${modes}" \
+      "legacy https|https-lanes churn; make web-tg-carrier NAME=<name> MODE=websocket"
   fi
 }

@@ -44,7 +44,7 @@ ACME_EMAIL=ops@example.com
 SOCKS_PASSWORD=<same as kit SOCKS — required for render>
 ```
 
-Optional (defaults shown): `WEB_TG_SITE_ROOT=/srv/tproxy-site`, `WEB_TG_TPROXY_PORT=18080`, `WEB_TG_ADMIN_PORT=8081`, `WEB_TG_BACKEND_PORT=2398`, `WEB_TG_BACKEND_STATS_PORT=2399`.
+Optional (defaults shown): `WEB_TG_CARRIER_MODE=websocket` (default when `make web-tg-add` has no `MODE=`), `WEB_TG_SITE_ROOT=/srv/tproxy-site`, `WEB_TG_TPROXY_PORT=18080`, `WEB_TG_ADMIN_PORT=8081`, `WEB_TG_BACKEND_PORT=2398`, `WEB_TG_BACKEND_STATS_PORT=2399`.
 
 `SOCKS_USER` / `SOCKS_PASSWORD` / `SOCKS_PORT` come from the kit SOCKS block — render embeds them into teleproxy `config.toml`.
 
@@ -70,14 +70,61 @@ Later: `make refresh-full` ends with `web-tg-ensure` (no-op if `ENABLE_WEB_TG=0`
 
 | Make | Purpose |
 |------|---------|
-| `make web-tg-list` | Profiles + masked secrets |
-| `make web-tg-add NAME=` | Create/update profile secret (then ensure) |
-| `make web-tg-rotate NAME=` | Rotate existing profile only (refuses unknown) |
-| `make web-tg-remove NAME=` | Remove profile by name (refuses last profile) |
+| `make web-tg-list` | Profiles + **carrier mode** + masked secrets |
+| `make web-tg-add NAME=` | New/update; **rotates secret** (clients re-import); new default **websocket**; `MODE=` override → ensure |
+| `make web-tg-carrier NAME= MODE=` | Flip `carrier_mode` only; **secret unchanged** → ensure |
+| `make web-tg-rotate NAME=` | Rotate secret only; **mode unchanged** (refuses unknown) → ensure |
+| `make web-tg-remove NAME=` | Remove profile by name (refuses last profile) → ensure |
 | `make web-tg-ensure` | Render → install `/etc/*` → restart units |
 | `make web-tg-install` | Render → install only (no restart; needs root for install) |
 | `make verify-web-tg` | Template/build gates (no root) |
-| `make check 12` / `web-tg-smoke` | Live unit/listen/HTTPS checks |
+| `make check 12` / `web-tg-smoke` | Live phase 12 (units/listen/HTTPS/**carrier_mode**) |
+
+## Carrier modes
+
+Per-profile field in `.data/web-tg/profiles.json` (not `config.json`). If the field is absent, tproxy treats it as `https` (`make web-tg-list` shows CARRIER fallback). New profiles: `WEB_TG_CARRIER_MODE` (default `websocket`); `MODE=` overrides. Flip a **live** profile with `make web-tg-carrier` — **not** `web-tg-add` (add rotates secret). `tproxy-server` selects the mode from the profile; **no client-side setting**.
+
+| mode | behavior | trade-off |
+|------|----------|-----------|
+| `https` | serialized POST `/api/v1/up` + long-poll `/api/v1/down` | **legacy**; TLS session churn / correlation |
+| `https-lanes` | independent HTTP lanes | better RTT, still many short requests |
+| `websocket` | one multiplexed `GET /api/v1/ws` | **recommended** |
+| `websocket-lanes` | one WS per stream | best HOL isolation; more handshakes (macOS WebKit may serialize) |
+
+### Why `https` churns
+
+Example DPI audit (`carrier_mode=https`): ~**987** short TLS sessions / 10 min, up to **129** new 4-tuples / 60 s, **24** parallel, ~**33** packets/session — serialized long-poll looks like bursty same-SNI reconnects.
+
+### Why `websocket`
+
+One long-lived WebSocket multiplexes streams → **target after soak**: **one** WS, **&lt;10** new 4-tuples / 60 s, no flood of `POST /api/v1/up|down` (measure; not a guaranteed fact).
+
+### Score honesty
+
+This change targets **P3 (L7)** and **P6 (flow shape)** only. It does **not** fix **DPI P1** (WebKit JA4) or **DPI P5** (RU ASN / no CDN). **DPI score ~65.5** without browser-class client **and** CDN/IP move (unrelated to MTProxy SNI «9+»).
+
+### Switch / staging / rollback
+
+```bash
+# typical existing (flip mode; secret unchanged)
+make web-tg-carrier NAME=default MODE=websocket && make web-tg-ensure
+
+# typical new
+make web-tg-add NAME=<name> && make web-tg-ensure
+
+# staging (pin MODE=websocket even if .env has https)
+make web-tg-add NAME=staging MODE=websocket && make web-tg-ensure
+# verify staging link in Telegram → then flip default via carrier
+
+# rollback
+make web-tg-carrier NAME=default MODE=https && make web-tg-ensure
+```
+
+`make web-tg-add NAME=` → `WEB_TG_CARRIER_MODE` (default `websocket`); `MODE=` overrides. Existing `https` rows stay until `web-tg-carrier`.
+
+Expected after `websocket` + ensure: loopback `GET /api/v1/ws` + `101 Switching Protocols`; not hundreds of short HTTPS carrier POSTs.
+
+
 
 SSOT secrets: `.data/web-tg/profiles.json`, `.data/web-tg/token.key` (token auto-generated on first render if missing).  
 Host copies (derived): `/etc/tproxy-server`, `/etc/caddy/Caddyfile.kit`, `/etc/web-tg-backend/config.toml`, `WEB_TG_SITE_ROOT` (default `/srv/tproxy-site`).

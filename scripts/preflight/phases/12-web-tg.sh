@@ -9,6 +9,7 @@ preflight_phase_12_web_tg() {
     return
   fi
   preflight_check_web_tg_env
+  preflight_check_web_tg_carrier_mode
   preflight_check_web_tg_units
   preflight_check_web_tg_listen
   preflight_check_web_tg_http

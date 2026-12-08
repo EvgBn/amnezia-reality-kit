@@ -1,5 +1,15 @@
 # Known issues and planned work
 
+
+## Web Telegram — carrier_mode (P6)
+
+**Status:** kit supports per-profile `carrier_mode` (`make web-tg-carrier`; `WEB_TG_CARRIER_MODE` defaults **new** profiles only). Recommended: `websocket`.
+
+- **P6:** legacy `https` / missing field → `https` in tproxy (serialized POST + long-poll) → TLS churn; use `websocket`. See [docs/WEB-TELEGRAM.md](docs/WEB-TELEGRAM.md) «Carrier modes».
+- **DPI P1/P5** outside P6; **DPI score ~65.5** without browser-class client + CDN.
+- Example https-carrier audit (host-specific): ~987 short TLS sessions / 10 min, ≤129 new 4-tuples / 60 s.
+
+---
 ## MTProxy (Teleproxy) — SNI host nginx
 
 **Status:** kit stages 0–6 implemented (`ENABLE_MTPROXY=0` default).

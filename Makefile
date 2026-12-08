@@ -4,7 +4,7 @@
         smoke-voice-chat voice-smoke-report voice-path-probe voice-fail-snapshot incident-snapshot incident-metrics-tick incident-metrics-cron-install incident-channel-report diagnose-udp-path diagnose-udp-path-watch voice-gate \
         awg-client-add awg-client-remove awg-client-list mtproxy-export mtproxy-list mtproxy-rotate-secret \
         mtproxy-link mtproxy-link-list \
-        web-tg-list web-tg-add web-tg-rotate web-tg-remove web-tg-ensure \
+        web-tg-list web-tg-add web-tg-carrier web-tg-rotate web-tg-remove web-tg-ensure \
         web-tg-install verify-web-tg web-tg-smoke
 
 .DEFAULT_GOAL := help
@@ -212,20 +212,32 @@ web-tg-list:
 web-tg-add:
 	@test -n "$(NAME)" || { \
 		echo 'Usage:' >&2; \
-		echo '  make web-tg-add NAME=<profile>' >&2; \
-		echo '  make web-tg-list' >&2; \
+		echo '  make web-tg-add NAME=<name>              # carrier websocket (WEB_TG_CARRIER_MODE)' >&2; \
+		echo '  make web-tg-add NAME=<name> MODE=<mode>  # override carrier' >&2; \
+		echo '  mode: https|https-lanes|websocket|websocket-lanes' >&2; \
+		echo '  then: make web-tg-ensure' >&2; \
 		exit 1; \
 	}
 	@chmod +x $(WEB_TG_CLIENTS)/add-profile.sh
-	$(WEB_TG_CLIENTS)/add-profile.sh '$(NAME)'
+	$(WEB_TG_CLIENTS)/add-profile.sh '$(NAME)' '$(MODE)'
+
+web-tg-carrier:
+	@test -n "$(NAME)" -a -n "$(MODE)" || { \
+		echo 'Usage: make web-tg-carrier NAME=<name> MODE=<mode>' >&2; \
+		echo '  mode: https|https-lanes|websocket|websocket-lanes' >&2; \
+		echo '  then: make web-tg-ensure' >&2; \
+		exit 1; \
+	}
+	@chmod +x $(WEB_TG_CLIENTS)/set-carrier-mode.sh
+	$(WEB_TG_CLIENTS)/set-carrier-mode.sh '$(NAME)' '$(MODE)'
 
 web-tg-rotate:
-	@test -n "$(NAME)" || { echo 'Usage: make web-tg-rotate NAME=<profile>' >&2; exit 1; }
+	@test -n "$(NAME)" || { echo 'Usage: make web-tg-rotate NAME=<name>' >&2; exit 1; }
 	@chmod +x $(WEB_TG_CLIENTS)/rotate-secret.sh
 	$(WEB_TG_CLIENTS)/rotate-secret.sh '$(NAME)'
 
 web-tg-remove:
-	@test -n "$(NAME)" || { echo 'Usage: make web-tg-remove NAME=<profile>' >&2; exit 1; }
+	@test -n "$(NAME)" || { echo 'Usage: make web-tg-remove NAME=<name>' >&2; exit 1; }
 	@chmod +x $(WEB_TG_CLIENTS)/remove-profile.sh
 	$(WEB_TG_CLIENTS)/remove-profile.sh '$(NAME)'
 
@@ -482,13 +494,23 @@ help:
 	h '' 'make mtproxy-rotate-secret' 'New MTPROXY_SECRET in .env → refresh-full'; \
 	echo ''; \
 	echo '━━━ Web Telegram (Caddy → tproxy) ━━━'; \
-	h '' 'make web-tg-list' 'Profiles/secrets in .data/web-tg/profiles.json'; \
-	h '' 'make web-tg-add NAME=<name>' 'Add/update secret (.data only → then web-tg-ensure)'; \
-	h '' 'make web-tg-rotate NAME=<name>' 'Rotate existing secret (.data only → then web-tg-ensure)'; \
-	h '' 'make web-tg-remove NAME=<name>' 'Remove profile by name (.data only → then web-tg-ensure)'; \
-	h '' 'make web-tg-ensure' 'Render + install host units + restart'; \
-	h '' 'make verify-web-tg' 'Config/template gates'; \
-	h '' 'make web-tg-smoke' 'Live phase 12 (= make check 12)'; \
+	echo '  notes:'; \
+	echo '    carrier MODE: https|https-lanes|websocket|websocket-lanes'; \
+	echo '    new default/rec: websocket; existing https stays until carrier'; \
+	echo '    typical new:      make web-tg-add NAME=<name> && make web-tg-ensure'; \
+	echo '    typical existing: make web-tg-carrier NAME=<name> MODE=websocket && make web-tg-ensure'; \
+	echo '    rollback: make web-tg-carrier NAME=<name> MODE=https && make web-tg-ensure'; \
+	echo '    staging:  make web-tg-add NAME=staging MODE=websocket && make web-tg-ensure'; \
+	echo '    add rotates secret (clients re-import); carrier flips mode only; rotate = secret only'; \
+	echo ''; \
+	h '' 'make web-tg-list' 'Profiles + carrier mode + masked secrets'; \
+	h '' 'make web-tg-add NAME=<name> [MODE=<mode>]' 'New/update; default websocket; MODE= override'; \
+	h '' 'make web-tg-carrier NAME=<name> MODE=<mode>' 'Flip carrier_mode; secret unchanged'; \
+	h '' 'make web-tg-rotate NAME=<name>' 'Rotate secret only; mode unchanged'; \
+	h '' 'make web-tg-remove NAME=<name>' 'Remove profile (refuses last)'; \
+	h '' 'make web-tg-ensure' 'Render + install + restart (required after .data change)'; \
+	h '' 'make verify-web-tg' 'Config/template gates (incl. carrier_mode)'; \
+	h '' 'make web-tg-smoke' 'Live phase 12 (incl. carrier_mode)'; \
 	h '' 'make check 12' 'Same as web-tg-smoke'; \
 	echo ''; \
 	echo '━━━ Host teardown (decommission / move clone) ━━━'; \

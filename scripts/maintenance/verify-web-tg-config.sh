@@ -48,6 +48,36 @@ if [[ "${ENABLE_WEB_TG}" == "1" ]]; then
   fi
 
   [[ -f "${WEB_TG_PROFILES}" ]] && ok "profiles.json in .data" || bad "profiles.json missing"
+
+  if [[ -f "${WEB_TG_PROFILES}" ]]; then
+    if web_tg_validate_carrier_profiles_file "${WEB_TG_PROFILES}"; then
+      ok "profiles.json carrier_mode valid"
+    else
+      bad "profiles.json carrier_mode invalid"
+    fi
+  fi
+
+  if [[ -f "${WEB_TG_BUILD_DIR}/profiles.json" ]]; then
+    if web_tg_validate_carrier_profiles_file "${WEB_TG_BUILD_DIR}/profiles.json"; then
+      ok "build profiles.json carrier_mode preserved"
+    else
+      bad "build profiles.json carrier_mode invalid"
+    fi
+  fi
+
+  caddy_check=""
+  if [[ -f "${WEB_TG_BUILD_DIR}/Caddyfile.kit" ]]; then
+    caddy_check="${WEB_TG_BUILD_DIR}/Caddyfile.kit"
+  elif [[ -f "${REPO_ROOT}/config/web-tg/Caddyfile.tmpl" ]]; then
+    caddy_check="${REPO_ROOT}/config/web-tg/Caddyfile.tmpl"
+  fi
+  if [[ -n "${caddy_check}" ]]; then
+    if grep -qE -- '-Upgrade|-Connection' "${caddy_check}"; then
+      bad "Caddyfile strips Upgrade/Connection (breaks websocket)"
+    else
+      ok "Caddyfile does not strip Upgrade/Connection"
+    fi
+  fi
 else
   echo "SKIP ENABLE_WEB_TG=0"
 fi
