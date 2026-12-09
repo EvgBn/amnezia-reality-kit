@@ -1,6 +1,6 @@
 # MTProxy (Teleproxy) on IN
 
-**Last updated:** 2026-09-04  
+**Last updated:** 2026-12-09  
 **Stage:** 0–6 — optional 4th container; default off. Stages 5–6 add client helpers and SNI profile (9+ target).
 
 Optional Telegram MTProto ingress via upstream [Teleproxy](https://github.com/teleproxy/teleproxy). The kit provides compose wiring, `.env` flags, and egress through the existing AWG exit path (SOCKS → REALITY OUT).
@@ -164,7 +164,7 @@ ENABLE_XRAY_INBOUND=0
 
 make build && make images-pull-upstream && make refresh-full
 make verify-mtproxy
-make verify-mtproxy && make check --phases 7-12   # or: make regression-443
+make verify-mtproxy && make check 11   # or: make regression-443
 ```
 
 ### Smoke checklist (staging)
@@ -185,7 +185,7 @@ Save exported links: **`make mtproxy-export NAME=<name>`** → `.data/clients_mt
 
 - `docker logs vpn-teleproxy --since 1h` — no crash loops.
 - `curl -s http://127.0.0.1:8888/stats` — active connections reasonable.
-- `make check` — no new FAIL on phases 7–9.
+- `make check 11` — no new FAIL on MTProxy phase.
 - Confirm nginx still owns **:443** (`ss -tlnp \| grep ':443'`).
 
 ### Rollback
@@ -207,27 +207,29 @@ Removes `vpn-teleproxy` from compose; host **:443** and AWG path unchanged.
 1. Pick a release tag from [Teleproxy releases](https://github.com/teleproxy/teleproxy/releases).
 2. Set `TELEPROXY_VERSION=<tag>` in `.data/.env`.
 3. `make images-pull-upstream && make refresh-full` (never `docker restart vpn-teleproxy` alone).
-4. `make verify-mtproxy && make check --phases 7-9`.
+4. `make verify-mtproxy && make check 11`.
 
-`make images-pull-upstream` pulls **only when** `ENABLE_MTPROXY=1`.
+`make images-pull-upstream` pulls when **`ENABLE_MTPROXY=1` or `ENABLE_WEB_TG=1`** (shared Teleproxy image).
 
 ---
 
-## Preflight (phases 7–9)
+## Preflight (phase 11)
 
-| Phase | Probe | FAIL when |
-|-------|-------|-----------|
-| 7 | `mtproxy-port` | `vpn-teleproxy` on `0.0.0.0:443`; standalone + public `:443`; stats not loopback |
-| 8 | `mtproxy-sync` | `.env` MTProxy flags ≠ rendered compose (`make verify-mtproxy`) |
-| 8 | `MTPROXY_*` keys | empty when `ENABLE_MTPROXY=1` |
-| 8 | `teleproxy-image` | WARN if image missing — `make images-pull-upstream` |
-| 9 | `vpn-teleproxy` | expected only when `ENABLE_MTPROXY=1` |
+`make check 11` — MTProxy only (`scripts/preflight/phases/11-mtproxy.sh`). SKIP when `ENABLE_MTPROXY=0` (WARN if stale `vpn-teleproxy` still running).
 
-Manual sync check: **`make verify-mtproxy`**.
+| Probe | FAIL / WARN when |
+|-------|------------------|
+| `profile` | WARN if enabled without `MTPROXY_MODE=sni` (not public `:443`) |
+| `MTPROXY_*` keys | empty / placeholder when enabled (`MTPROXY_SNI` required in `sni`) |
+| `mtproxy-sync` | `.env` ≠ rendered compose (`make verify-mtproxy`) |
+| `teleproxy-image` | WARN if image missing — `make images-pull-upstream` |
+| `mtproxy-port` | standalone public `:443`; stats not loopback; port busy / not listening |
+| `vpn-teleproxy` | expected running/healthy only when enabled |
+| `mtproxy-smoke` | link + TCP + stats (and SNI `:443` in `sni` mode) |
+
+Manual sync: **`make verify-mtproxy`**. Live ingress: **`make verify-mtproxy-smoke`**.
 
 See [CHECK.md](./CHECK.md) and [PORT-443.md](./PORT-443.md).
-
----
 
 ---
 
